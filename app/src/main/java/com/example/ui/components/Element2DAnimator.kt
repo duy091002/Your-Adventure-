@@ -5,18 +5,21 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.lerp
 import com.example.data.ElementType
 import com.example.engine.ElementBurstKind
 import com.example.engine.ElementSpellBurst
 import com.example.engine.ElementZone
 import com.example.engine.EnemyEntity
 import com.example.engine.ProjectileEntity
+import com.example.engine.TornadoEntity
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -886,3 +889,237 @@ private fun inferElementsFromName(name: String): Set<ElementType> = buildSet {
     if (name.contains("Gai") || name.contains("Lâm") || name.contains("Diệp") || name.contains("Rễ") || name.contains("Đầm Lầy")) add(ElementType.MOC)
     if (name.contains("Sa") || name.contains("Bùn") || name.contains("Nham") || name.contains("Tro") || name.contains("Đầm Lầy") || name.contains("Than") || name.contains("Suối Lửa")) add(ElementType.THO)
 }
+
+// ── 6. Traveling Suction Tornado (Phong Long Quyển) ──────────────────────────
+
+internal fun DrawScope.drawTornadoVortex2D(t: TornadoEntity, time: Float) {
+    val age = t.maxLife - t.life
+    val spawnScale = (age / 0.22f).coerceIn(0f, 1f)
+    val endFade = (t.life / 0.35f).coerceIn(0f, 1f)
+    val fade = minOf(spawnScale, endFade)
+    val cx = t.x
+    val cy = t.y
+    val spin = time * 11.5f + t.id * 1.7f
+    val leanSign = if (t.vx >= 0f) 1f else -1f
+    val baseTiltX = (t.vx * 0.14f).coerceIn(-36f, 36f) + sin(time * 9f + t.id) * 8f
+
+    val absCol = t.absorbedElement?.color
+    val coreAqua = if (absCol != null) lerp(Color(0xFF00E5FF), absCol, 0.45f) else Color(0xFF00E5FF)
+    val mintTop = if (absCol != null) lerp(Color(0xFF4EFFC6), absCol, 0.38f) else Color(0xFF4EFFC6)
+    val deepCyan = if (absCol != null) lerp(Color(0xFF0088CC), absCol, 0.50f) else Color(0xFF0088CC)
+    val whiteGlow = Color(0xFFEFFFFF)
+
+    // 1. Ground suction pull-radius indicator & inward curved wind streamlines
+    val pullR = t.pullRadius * (0.85f + 0.15f * spawnScale)
+    drawCircle(
+        brush = Brush.radialGradient(
+            listOf(coreAqua.copy(alpha = 0.26f * fade), coreAqua.copy(alpha = 0.08f * fade), Color.Transparent),
+            center = Offset(cx, cy),
+            radius = pullR
+        ),
+        radius = pullR,
+        center = Offset(cx, cy)
+    )
+    drawCircle(
+        color = mintTop.copy(alpha = 0.36f * fade),
+        radius = pullR,
+        center = Offset(cx, cy),
+        style = Stroke(width = 2.6f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(22f, 18f), phase = -time * 120f))
+    )
+    // Inward suction arcs spinning around the ground
+    for (i in 0 until 4) {
+        val a = spin * 0.7f + i * (PI.toFloat() * 0.5f)
+        val rStart = pullR * 0.90f
+        val rMid = pullR * 0.56f
+        val rEnd = t.radius * 0.42f
+        val pullPath = Path().apply {
+            moveTo(cx + cos(a) * rStart, cy + sin(a) * rStart)
+            quadraticTo(
+                cx + cos(a + 0.58f) * rMid,
+                cy + sin(a + 0.58f) * rMid,
+                cx + cos(a + 1.05f) * rEnd,
+                cy + sin(a + 1.05f) * rEnd
+            )
+        }
+        drawPath(pullPath, color = whiteGlow.copy(alpha = 0.42f * fade), style = Stroke(width = 3.0f, cap = StrokeCap.Round))
+    }
+
+    // 2. Soft dark ambient core glow rising behind the funnel
+    val funnelH = 268f * (0.55f + 0.45f * spawnScale)
+    drawOval(
+        brush = Brush.radialGradient(
+            listOf(coreAqua.copy(alpha = 0.34f * fade), deepCyan.copy(alpha = 0.16f * fade), Color.Transparent),
+            center = Offset(cx + baseTiltX * 0.45f, cy - funnelH * 0.44f),
+            radius = funnelH * 0.65f
+        ),
+        topLeft = Offset(cx + baseTiltX * 0.45f - 115f, cy - funnelH * 0.98f),
+        size = Size(230f, funnelH * 1.08f)
+    )
+
+    // 3. Swirling warm brown ground dust clouds & tumbling rock pebbles (back layer)
+    val dustLight = Color(0xFFB3947C)
+    val dustMid = Color(0xFF8C6C54)
+    val dustDark = Color(0xFF5D4636)
+    for (i in 0 until 7) {
+        val ang = spin * 0.55f + i * (PI.toFloat() * 2f / 7f)
+        val dist = 34f + (i % 3) * 28f
+        val puffX = cx + cos(ang) * dist * 1.25f
+        val puffY = cy + sin(ang) * dist * 0.34f + 4f
+        val puffR = (20f + (i % 3) * 8f) * fade
+        drawCircle(color = dustDark.copy(alpha = 0.36f * fade), radius = puffR * 1.08f, center = Offset(puffX, puffY + 3f))
+        drawCircle(color = (if (i % 2 == 0) dustLight else dustMid).copy(alpha = 0.64f * fade), radius = puffR, center = Offset(puffX, puffY))
+    }
+
+    // 4. Towering tapered glowing funnel core body (narrow base -> flared mint-emerald top)
+    val funnelPath = Path().apply {
+        val baseHalfW = 28f * fade
+        val topHalfW = 104f * fade
+        moveTo(cx - baseHalfW, cy + 6f)
+        cubicTo(
+            cx - 46f + baseTiltX * 0.3f, cy - funnelH * 0.36f,
+            cx - 98f + baseTiltX * 0.72f, cy - funnelH * 0.72f,
+            cx - topHalfW + baseTiltX, cy - funnelH
+        )
+        quadraticTo(
+            cx + baseTiltX, cy - funnelH - 22f,
+            cx + topHalfW + baseTiltX, cy - funnelH
+        )
+        cubicTo(
+            cx + 88f + baseTiltX * 0.72f, cy - funnelH * 0.72f,
+            cx + 50f + baseTiltX * 0.3f, cy - funnelH * 0.36f,
+            cx + baseHalfW, cy + 6f
+        )
+        close()
+    }
+    drawPath(
+        path = funnelPath,
+        brush = Brush.verticalGradient(
+            colors = listOf(
+                mintTop.copy(alpha = 0.56f * fade),
+                coreAqua.copy(alpha = 0.68f * fade),
+                deepCyan.copy(alpha = 0.50f * fade)
+            ),
+            startY = cy - funnelH,
+            endY = cy + 6f
+        )
+    )
+
+    // Bright twisting inner vortex column
+    val corePath = Path().apply {
+        val baseW = 12f * fade
+        val topW = 48f * fade
+        moveTo(cx - baseW, cy + 2f)
+        cubicTo(
+            cx - 26f + baseTiltX * 0.35f, cy - funnelH * 0.35f,
+            cx - 52f + baseTiltX * 0.72f, cy - funnelH * 0.72f,
+            cx - topW + baseTiltX, cy - funnelH * 0.96f
+        )
+        lineTo(cx + topW + baseTiltX, cy - funnelH * 0.96f)
+        cubicTo(
+            cx + 42f + baseTiltX * 0.72f, cy - funnelH * 0.72f,
+            cx + 22f + baseTiltX * 0.35f, cy - funnelH * 0.35f,
+            cx + baseW, cy + 2f
+        )
+        close()
+    }
+    drawPath(
+        path = corePath,
+        brush = Brush.verticalGradient(
+            listOf(whiteGlow.copy(alpha = 0.65f * fade), coreAqua.copy(alpha = 0.45f * fade), whiteGlow.copy(alpha = 0.25f * fade)),
+            startY = cy - funnelH,
+            endY = cy
+        )
+    )
+
+    // 5. Stacked spiraling glowing ribbon bands ascending the funnel
+    val layers = 8
+    for (i in 0 until layers) {
+        val frac = i.toFloat() / (layers - 1)
+        val layerY = cy - 10f - frac * (funnelH - 12f)
+        val layerX = cx + baseTiltX * frac + sin(spin * 0.85f + i * 1.15f) * (6f + frac * 10f)
+        val rx = (28f + frac * 78f) * (0.65f + 0.35f * spawnScale)
+        val ry = rx * (0.28f + frac * 0.06f)
+        val ribbonCol = lerp(coreAqua, mintTop, frac)
+        val rotDeg = ((time * (420f - frac * 140f)) * leanSign + i * 68f) % 360f
+        val strokeW = (11f + frac * 10f) * fade
+
+        // Soft outer glow arc
+        drawArc(
+            color = ribbonCol.copy(alpha = 0.48f * fade),
+            startAngle = rotDeg,
+            sweepAngle = 215f,
+            useCenter = false,
+            topLeft = Offset(layerX - rx, layerY - ry),
+            size = Size(rx * 2f, ry * 2f),
+            style = Stroke(width = strokeW * 1.45f, cap = StrokeCap.Round)
+        )
+        // Bright crisp cyan/mint ribbon arc
+        drawArc(
+            color = lerp(ribbonCol, whiteGlow, 0.35f).copy(alpha = 0.86f * fade),
+            startAngle = rotDeg + 20f,
+            sweepAngle = 165f,
+            useCenter = false,
+            topLeft = Offset(layerX - rx * 0.96f, layerY - ry * 0.96f),
+            size = Size(rx * 1.92f, ry * 1.92f),
+            style = Stroke(width = strokeW * 0.72f, cap = StrokeCap.Round)
+        )
+        // Crisp silky white highlight edge
+        drawArc(
+            color = whiteGlow.copy(alpha = 0.92f * fade),
+            startAngle = rotDeg + 50f,
+            sweepAngle = 98f,
+            useCenter = false,
+            topLeft = Offset(layerX - rx * 0.94f, layerY - ry * 0.94f),
+            size = Size(rx * 1.88f, ry * 1.88f),
+            style = Stroke(width = (3.4f + frac * 2f) * fade, cap = StrokeCap.Round)
+        )
+    }
+
+    // 6. Signature sweeping horizontal crescent wind blades whipping across the funnel!
+    val bladeSpecs = listOf(
+        Triple(0.32f, 118f, 1.0f),
+        Triple(0.54f, 134f, -1.0f),
+        Triple(0.74f, 112f, 1.0f)
+    )
+    bladeSpecs.forEachIndexed { idx, (hFrac, span, dir) ->
+        val by = cy - funnelH * hFrac + sin(time * 12f + idx * 2.1f) * 8f
+        val bx = cx + baseTiltX * hFrac
+        val pulseAngle = sin(time * 9f + idx * 2.0f) * 14f * dir
+        withTransform({ rotate(pulseAngle, pivot = Offset(bx, by)) }) {
+            val slashPath = Path().apply {
+                moveTo(bx - span * dir, by + 12f)
+                quadraticTo(bx, by - 36f - idx * 4f, bx + span * 1.08f * dir, by + 8f)
+                quadraticTo(bx + span * 0.1f * dir, by - 14f - idx * 3f, bx - span * dir, by + 12f)
+                close()
+            }
+            drawPath(slashPath, color = coreAqua.copy(alpha = 0.68f * fade))
+            val innerBlade = Path().apply {
+                moveTo(bx - span * 0.85f * dir, by + 6f)
+                quadraticTo(bx, by - 28f - idx * 3f, bx + span * 0.92f * dir, by + 4f)
+                quadraticTo(bx, by - 18f - idx * 2f, bx - span * 0.85f * dir, by + 6f)
+                close()
+            }
+            drawPath(innerBlade, color = whiteGlow.copy(alpha = 0.90f * fade))
+        }
+    }
+
+    // 7. Tumbling dark-outlined rock pebbles orbiting low in the dust ring
+    for (p in 0 until 5) {
+        val pa = spin * 0.95f + p * 1.25f
+        val px = cx + cos(pa) * (42f + (p % 2) * 32f)
+        val py = cy + sin(pa) * 20f - (abs(sin(time * 8f + p * 1.7f)) * 22f)
+        drawFacetedBoulder(px, py, 7.5f + (p % 3) * 2.5f, time * 8f + p, magma = false)
+    }
+
+    // 8. Sparkling floating turquoise wind motes ascending around the upper funnel
+    for (m in 0 until 8) {
+        val ma = spin * 0.45f + m * (PI.toFloat() * 2f / 8f)
+        val rise = ((time * 1.1f + m * 0.31f) % 1f)
+        val mx = cx + baseTiltX * (0.4f + rise * 0.6f) + cos(ma) * (62f + rise * 78f)
+        val my = cy - funnelH * (0.28f + rise * 0.78f)
+        val mr = (4.0f + (m % 2) * 2.4f) * (1f - rise * 0.4f) * fade
+        drawCircle(color = mintTop.copy(alpha = 0.55f * fade), radius = mr * 2.1f, center = Offset(mx, my))
+        drawCircle(color = whiteGlow.copy(alpha = 0.96f * fade), radius = mr, center = Offset(mx, my))
+    }
+}
+

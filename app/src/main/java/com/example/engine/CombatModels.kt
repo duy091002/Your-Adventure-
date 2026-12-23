@@ -134,6 +134,22 @@ data class ElementZone(
     val elements: Set<ElementType> = emptySet()
 )
 
+data class TornadoEntity(
+    val id: Int,
+    var x: Float,
+    var y: Float,
+    val vx: Float,
+    val vy: Float,
+    val radius: Float,
+    val pullRadius: Float,
+    val tickDamage: Float,
+    var life: Float,
+    val maxLife: Float,
+    var tickTimer: Float = 0.08f,
+    var dustTimer: Float = 0.05f,
+    var absorbedElement: ElementType? = null
+)
+
 enum class ElementBurstKind {
     FIRE_JET,
     WATER_WAVE,
@@ -312,6 +328,7 @@ data class WorldRenderSnapshot(
     val nearbySavePoint: SavePointDef?,
     val triggers: List<TriggerRuntimeState>,
     val elementZones: List<ElementZone>,
+    val tornadoes: List<TornadoEntity>,
     val spellBursts: List<ElementSpellBurst>,
     val projectiles: List<ProjectileEntity>,
     val telegraphs: List<TelegraphZone>,

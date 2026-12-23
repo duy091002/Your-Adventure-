@@ -57,6 +57,7 @@ class GameEngine {
     private val activeThrustBeams = mutableListOf<ThrustBeam>()
     private val activeAfterimages = mutableListOf<GhostAfterimage>()
     private val activeElementZones = mutableListOf<ElementZone>()
+    private val activeTornadoes = mutableListOf<TornadoEntity>()
     private val activeSpellBursts = mutableListOf<ElementSpellBurst>()
     private val activeImpactRings = mutableListOf<ImpactRing>()
     private val activeLightningBolts = mutableListOf<LightningBolt>()
@@ -99,6 +100,7 @@ class GameEngine {
     private var nextEnemyId = 1
     private var nextCloneId = 1
     private var nextZoneId = 1
+    private var nextTornadoId = 1
     private var renderTick = 0L
     private var afterimageTimer = 0f
     private var saveHealTick = 0f
@@ -134,6 +136,7 @@ class GameEngine {
         activeThrustBeams.clear()
         activeAfterimages.clear()
         activeElementZones.clear()
+        activeTornadoes.clear()
         activeSpellBursts.clear()
         activeImpactRings.clear()
         activeLightningBolts.clear()
@@ -205,6 +208,7 @@ class GameEngine {
         val sp = GameCatalog.getSavePointById(activeSavePointId)
         activeTelegraphs.clear()
         activeElementZones.clear()
+        activeTornadoes.clear()
         activeClones.clear()
         activeThrustBeams.clear()
         activeProjectiles.forEach { it.active = false; it.hitIds.clear(); projectilePool.release(it) }
@@ -640,17 +644,13 @@ class GameEngine {
 
         if (tier == 3) {
             spawnGroundCrack(tipX, tipY, 155f, EmberGold, 3.0f)
-            triggerImpactFrame(0.060f)
             triggerHitstop(0.054f)
-            triggerScreenFlash(EmberGold, 0.46f)
             triggerSpeedlines(0.92f)
-            triggerCutIn("THIÊN XUYÊN!", "TỤ LỰC CẤP TỐI ĐA • x3.95", EmberGold, 0.70f)
             spawnDamageNumber(endX, endY - 56f, "★ THIÊN XUYÊN!", EmberGold, true)
             shakeIntensity = maxOf(shakeIntensity, 12.5f)
         } else if (tier == 2) {
             spawnGroundCrack(endX + aim.x * 60f, endY + aim.y * 60f, 108f, StormCyan, 2.2f)
             triggerHitstop(0.032f)
-            triggerScreenFlash(StormCyan, 0.28f)
             triggerSpeedlines(0.68f)
             spawnDamageNumber(endX, endY - 50f, "KIM PHONG THỨ!", StormCyan, true)
             shakeIntensity = maxOf(shakeIntensity, 7.5f)
@@ -690,6 +690,17 @@ class GameEngine {
                     activeElementZones.add(ElementZone(nextZoneId++, name, x, y, radius, color, life, life, dotDmg, 0.35f, slowSec, rootSec, elements))
                 }
             },
+            onSpawnTornado = { x, y, vx, vy, radius, pullRadius, tickDmg, duration ->
+                if (activeTornadoes.size >= 4) activeTornadoes.removeAt(0)
+                activeTornadoes.add(
+                    TornadoEntity(
+                        id = nextTornadoId++,
+                        x = x, y = y, vx = vx, vy = vy,
+                        radius = radius, pullRadius = pullRadius,
+                        tickDamage = tickDmg, life = duration, maxLife = duration
+                    )
+                )
+            },
             onSpawnClones = { count, dur, dmg -> spawnShadowClones(count, dur, dmg) },
             onBurstParticles = { x, y, count, color, speed -> burstParticles(x, y, count, color, speed) },
             onScreenShake = { shakeIntensity = maxOf(shakeIntensity, it) }
@@ -717,12 +728,9 @@ class GameEngine {
                     spawnImpactRing(player.x + aim.x * 60f, player.y + aim.y * 60f, 132f, StormCyan, 0.36f, true, false)
                 }
                 "elem_kim" -> {
-                    spawnSpellBurst(ElementBurstKind.WIND_SWIRL, player.x + aim.x * 78f, player.y + aim.y * 78f, aimAngle, 146f, ElementType.KIM.color, IceWhite, 0.58f)
-                    spawnFlashLine(player.x + aim.x * 110f, player.y + aim.y * 110f, aimAngle - 0.35f, 250f, IceWhite, 0.20f)
-                    spawnFlashLine(player.x + aim.x * 110f, player.y + aim.y * 110f, aimAngle + 0.35f, 250f, StormCyan, 0.22f)
-                    spawnLightning(player.x, player.y - 6f, player.x + aim.x * 260f, player.y + aim.y * 260f, StormCyan, 0.24f, 4.8f)
-                    triggerSpeedlines(0.52f)
-                    spawnImpactRing(player.x, player.y, 128f, accent, 0.34f, withSpikes = true)
+                    spawnSpellBurst(ElementBurstKind.WIND_SWIRL, player.x + aim.x * 58f, player.y + aim.y * 58f, aimAngle, 148f, Color(0xFF4EFFD6), IceWhite, 0.50f)
+                    triggerSpeedlines(0.46f)
+                    spawnImpactRing(player.x + aim.x * 48f, player.y + aim.y * 48f, 134f, Color(0xFF00E5FF), 0.34f, withSpikes = false)
                 }
                 "elem_moc" -> {
                     spawnSpellBurst(ElementBurstKind.VINE_SNARE, player.x + aim.x * 135f, player.y + aim.y * 135f, aimAngle, 142f, ElementType.MOC.color, JadeEnergy, 0.68f)
@@ -958,6 +966,7 @@ class GameEngine {
 
         updateClones(dt)
         updateElementZones(dt)
+        updateTornadoes(dt)
         updateSpellBursts(dt)
         updateEnemies(dt)
         updateProjectiles(dt)
@@ -1273,6 +1282,111 @@ class GameEngine {
                 }
             }
             if (z.life <= 0f) iter.remove()
+        }
+    }
+
+    private fun updateTornadoes(dt: Float) {
+        val iter = activeTornadoes.iterator()
+        while (iter.hasNext()) {
+            val t = iter.next()
+            t.life -= dt
+            if (t.life <= 0f) {
+                burstParticles(t.x, t.y, 14, t.absorbedElement?.color ?: Color(0xFF4EFFD6), 190f)
+                iter.remove()
+                continue
+            }
+
+            // Straight-line travel clamped cleanly inside the world boundary
+            val nextX = t.x + t.vx * dt
+            val nextY = t.y + t.vy * dt
+            if (nextX <= 85f || nextX >= worldWidth - 85f || nextY <= 95f || nextY >= worldHeight - 85f) {
+                t.x = nextX.coerceIn(85f, worldWidth - 85f)
+                t.y = nextY.coerceIn(95f, worldHeight - 85f)
+            } else {
+                t.x = nextX
+                t.y = nextY
+            }
+
+            // Continuous inward suction + swirling orbital drag
+            for (e in activeEnemies) {
+                if (e.hp <= 0f) continue
+                val dx = t.x - e.x
+                val dy = t.y - e.y
+                val dist = hypot(dx, dy)
+                if (dist <= t.pullRadius + e.radius) {
+                    // Absorb first non-KIM element from marked enemies inside the vortex
+                    if (t.absorbedElement == null) {
+                        val otherElem = e.marks.firstOrNull { it != ElementType.KIM }
+                        if (otherElem != null) {
+                            t.absorbedElement = otherElem
+                            spawnDamageNumber(t.x, t.y - 96f, "HẤP THỤ ${otherElem.shortName}!", otherElem.color, true)
+                        }
+                    }
+
+                    val inv = 1f / dist.coerceAtLeast(1f)
+                    val nx = dx * inv
+                    val ny = dy * inv
+                    // Tangent vector for swirling vortex spin around the funnel center
+                    val tx = -ny
+                    val ty = nx
+
+                    val pullWeight = (1f - (dist / (t.pullRadius + e.radius)).coerceIn(0f, 1f)) * 0.65f + 0.35f
+                    val resist = when {
+                        e.kind == EnemyKind.BOSS -> 0.22f
+                        e.isElite -> 0.56f
+                        else -> 1.0f
+                    }
+                    val pullSpeed = 325f * pullWeight * resist
+                    val swirlSpeed = 165f * pullWeight * resist
+                    // Also carry pulled enemies along with the moving funnel
+                    val carryFactor = (if (dist < t.radius + e.radius) 0.88f else 0.32f) * resist
+
+                    e.x = (e.x + (nx * pullSpeed + tx * swirlSpeed + t.vx * carryFactor) * dt)
+                        .coerceIn(70f, worldWidth - 70f)
+                    e.y = (e.y + (ny * pullSpeed + ty * swirlSpeed + t.vy * carryFactor) * dt)
+                        .coerceIn(80f, worldHeight - 70f)
+                }
+            }
+
+            // Periodic multi-hit wind damage + Element Mark (no hitstop spam or knockback out of funnel)
+            t.tickTimer -= dt
+            if (t.tickTimer <= 0f) {
+                t.tickTimer = 0.22f
+                val dmgColor = t.absorbedElement?.color ?: Color(0xFF3EF2E8)
+                for (e in activeEnemies) {
+                    if (e.hp <= 0f) continue
+                    val dist = hypot(e.x - t.x, e.y - t.y)
+                    if (dist <= t.radius + e.radius + 14f) {
+                        val dmg = t.tickDamage * (0.92f + Random.nextFloat() * 0.16f)
+                        e.hp = (e.hp - dmg).coerceAtLeast(0f)
+                        e.hitFlashTimer = 0.08f
+                        player = player.copy(comboCount = player.comboCount + 1, comboResetTimer = 3.0f)
+                        spawnDamageNumber(
+                            e.x + (Random.nextFloat() - 0.5f) * 26f,
+                            e.y - e.radius - 14f,
+                            "${dmg.toInt()}",
+                            dmgColor,
+                            false
+                        )
+                        if (e.hp > 0f) {
+                            applyElementMark(e, ElementType.KIM)
+                            t.absorbedElement?.let { absElem ->
+                                if (e.hp > 0f && absElem != ElementType.KIM) {
+                                    applyElementMark(e, absElem)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Trailing swirling dust puffs and glowing wind motes
+            t.dustTimer -= dt
+            if (t.dustTimer <= 0f) {
+                t.dustTimer = 0.07f
+                val dustCol = if (Random.nextBoolean()) Color(0xFFAA8B73) else (t.absorbedElement?.color ?: Color(0xFF4EFFD6))
+                burstParticles(t.x + (Random.nextFloat() - 0.5f) * 60f, t.y + 8f + (Random.nextFloat() - 0.5f) * 18f, 2, dustCol, 90f)
+            }
         }
     }
 
@@ -1649,6 +1763,7 @@ class GameEngine {
             activeSavePointId = activeSavePointId, nearbySavePoint = findNearbySavePoint(),
             triggers = triggerStates,
             elementZones = activeElementZones.map { it.copy() },
+            tornadoes = activeTornadoes.map { it.copy() },
             spellBursts = activeSpellBursts.map { it.copy() },
             projectiles = activeProjectiles.toList(), telegraphs = activeTelegraphs.map { it.copy() },
             slashes = activeSlashes.map { it.copy() },

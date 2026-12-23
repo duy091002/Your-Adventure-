@@ -71,6 +71,10 @@ class SkillSystem {
             life: Float, dotDamage: Float, slowSec: Float, rootSec: Float,
             elements: Set<ElementType>
         ) -> Unit,
+        onSpawnTornado: (
+            x: Float, y: Float, vx: Float, vy: Float,
+            radius: Float, pullRadius: Float, tickDamage: Float, duration: Float
+        ) -> Unit,
         onSpawnClones: (count: Int, durationSec: Float, damagePerHit: Float) -> Unit,
         onBurstParticles: (x: Float, y: Float, count: Int, color: Color, speed: Float) -> Unit,
         onScreenShake: (Float) -> Unit
@@ -144,20 +148,22 @@ class SkillSystem {
             }
 
             "elem_kim" -> {
-                // PHONG NHẬN — 3 razor piercing wind crescents
+                // PHONG LONG QUYỂN — 1 towering straight-line spinning tornado that sucks enemies inside!
                 val c = ElementType.KIM.color
-                listOf(-0.22f, 0f, 0.22f).forEach { off ->
-                    val a = baseAngle + off
-                    spawnProjectile(
-                        player.x + cos(a) * 28f, player.y + sin(a) * 28f,
-                        cos(a) * 610f, sin(a) * 610f,
-                        19f, stats.attack * power * 0.72f, 0.85f,
-                        c, true, true, 0f, 24f, 0f, 0f, ElementType.KIM
-                    )
-                }
-                spawnSlash(player.x, player.y, baseAngle, 96f, c)
-                onBurstParticles(player.x, player.y, 12, c, 210f)
-                onScreenShake(5f)
+                val startX = player.x + dir.x * 58f
+                val startY = player.y + dir.y * 58f
+                val speed = 235f
+                val duration = 3.2f + (skillLvl - 1) * 0.25f
+                onSpawnTornado(
+                    startX, startY,
+                    dir.x * speed, dir.y * speed,
+                    92f, 238f,
+                    stats.attack * power * 0.34f,
+                    duration
+                )
+                spawnSlash(player.x, player.y, baseAngle, 108f, c)
+                onBurstParticles(startX, startY, 20, c, 240f)
+                onScreenShake(6.5f)
             }
 
             "elem_moc" -> {

@@ -306,6 +306,14 @@ fun GameCanvas(
                 }
                 if (!playerDrawn) drawPlayerSprite(snapshot)
 
+                // 8b. Towering Traveling Suction Tornadoes (Phong Long Quyển) engulfing pulled enemies
+                snapshot.tornadoes.forEach { t ->
+                    if (t.x < left - t.pullRadius - 120f || t.x > left + viewW + t.pullRadius + 120f ||
+                        t.y < top - t.pullRadius - 280f || t.y > top + viewH + t.pullRadius + 120f
+                    ) return@forEach
+                    drawTornadoVortex2D(t, snapshot.elapsedSec)
+                }
+
                 // 9. Slash arcs (7-hit sword combo with unique sweep angle & thickness!)
                 snapshot.slashes.forEach { s ->
                     val alpha = (s.life / s.maxLife).coerceIn(0f, 1f)

@@ -279,14 +279,14 @@ object GameCatalog {
         ),
         SkillNodeData(
             id = "elem_kim",
-            name = "Phong Nhận",
+            name = "Phong Long Quyển",
             branch = SkillBranch.ELEMENTAL,
             type = SkillType.ACTIVE,
-            description = "Phóng 3 lưỡi gió sắc xuyên thấu mục tiêu phía trước & gắn Ấn Kim.",
+            description = "Phóng 1 lốc xoáy đi thẳng, liên tục xoay & hút kẻ địch vào tâm kèm gắn Ấn Kim.",
             maxLevel = 5, tier = 1, column = 0,
-            energyCost = 20f, cooldownSec = 3.8f,
-            basePower = 1.50f, powerPerLevel = 0.26f,
-            element = ElementType.KIM, shortLabel = "GIÓ"
+            energyCost = 22f, cooldownSec = 4.6f,
+            basePower = 1.60f, powerPerLevel = 0.28f,
+            element = ElementType.KIM, shortLabel = "LỐC"
         ),
         SkillNodeData(
             id = "elem_moc",

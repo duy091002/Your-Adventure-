@@ -170,6 +170,58 @@ class DamageNumber {
 }
 
 data class GhostAfterimage(val x: Float, val y: Float, val facingX: Float, var alpha: Float)
+
+data class ImpactRing(
+    val x: Float,
+    val y: Float,
+    var life: Float,
+    val maxLife: Float,
+    val maxRadius: Float,
+    val color: Color,
+    val withSpikes: Boolean = true,
+    val isDarkFlame: Boolean = false
+)
+
+data class CutInEvent(
+    val title: String,
+    val subtitle: String,
+    val accentColor: Color,
+    var life: Float,
+    val maxLife: Float
+)
+
+data class LightningBolt(
+    val x1: Float,
+    val y1: Float,
+    val x2: Float,
+    val y2: Float,
+    val color: Color,
+    var life: Float,
+    val maxLife: Float,
+    val seed: Int,
+    val thickness: Float = 4.5f
+)
+
+data class DiagonalFlashLine(
+    val x: Float,
+    val y: Float,
+    val angleRad: Float,
+    val length: Float,
+    val color: Color,
+    var life: Float,
+    val maxLife: Float
+)
+
+data class GroundCrack(
+    val x: Float,
+    val y: Float,
+    val radius: Float,
+    val color: Color,
+    var life: Float,
+    val maxLife: Float,
+    val seed: Int
+)
+
 data class TriggerRuntimeState(val def: AmbushTriggerDef, val isActive: Boolean, val respawnCooldown: Float)
 
 data class KillRewardEvent(
@@ -193,6 +245,10 @@ data class WorldRenderSnapshot(
     val alertBannerText: String,
     val elapsedSec: Float,
     val shakeIntensity: Float,
+    val impactFrameTimer: Float,
+    val screenFlashAlpha: Float,
+    val screenFlashColor: Color,
+    val screenSpeedlineAlpha: Float,
     val player: PlayerState,
     val clones: List<ShadowCloneEntity>,
     val playerLevel: Int,
@@ -212,6 +268,11 @@ data class WorldRenderSnapshot(
     val projectiles: List<ProjectileEntity>,
     val telegraphs: List<TelegraphZone>,
     val slashes: List<SlashArc>,
+    val impactRings: List<ImpactRing>,
+    val lightningBolts: List<LightningBolt>,
+    val flashLines: List<DiagonalFlashLine>,
+    val groundCracks: List<GroundCrack>,
+    val activeCutIn: CutInEvent?,
     val particles: List<ParticleEntity>,
     val damageNumbers: List<DamageNumber>,
     val afterimages: List<GhostAfterimage>,

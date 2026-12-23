@@ -36,6 +36,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.TriggerKind
@@ -73,72 +75,124 @@ fun CombatHud(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Top
     ) {
-        // TOP-LEFT: HP / Energy / XP bar + quick Skill Tree / Blacksmith buttons
+        // TOP-LEFT: Metallic Anime-Fighter HP / Energy / XP Frame with Kael Pixel Portrait
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Column(
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .width(178.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(VoidNight.copy(alpha = 0.78f))
-                    .border(1.dp, PanelBorder, RoundedCornerShape(10.dp))
-                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 12.dp, bottomEnd = 6.dp, bottomStart = 12.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xFF1A2538), Color(0xFF070B14))))
+                    .border(
+                        width = 1.6.dp,
+                        brush = Brush.horizontalGradient(listOf(StormCyan, Color(0xFF6C84A8), Color(0xFF283956))),
+                        shape = RoundedCornerShape(topStart = 4.dp, topEnd = 12.dp, bottomEnd = 6.dp, bottomStart = 12.dp)
+                    )
+                    .padding(horizontal = 6.dp, vertical = 5.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
+                // Glowing cyan avatar frame with Kael pixel portrait (echoing reference screenshots)
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 10.dp, bottomEnd = 4.dp, bottomStart = 10.dp))
+                        .background(Brush.radialGradient(listOf(StormCyan.copy(alpha = 0.35f), Color(0xFF060A14))))
+                        .border(2.dp, StormCyan, RoundedCornerShape(topStart = 4.dp, topEnd = 10.dp, bottomEnd = 4.dp, bottomStart = 10.dp)),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Canvas(modifier = Modifier.size(36.dp)) {
+                        drawImage(
+                            image = com.example.engine.PixelSpriteArt.heroIdle0,
+                            dstOffset = IntOffset.Zero,
+                            dstSize = IntSize(size.width.toInt(), size.height.toInt()),
+                            filterQuality = androidx.compose.ui.graphics.FilterQuality.None
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(EmberGold)
+                            .padding(horizontal = 3.dp, vertical = 0.5.dp)
+                    ) {
+                        Text("${snapshot.playerLevel}", style = MaterialTheme.typography.labelSmall, color = VoidNight, fontSize = 7.sp)
+                    }
+                }
+
+                Spacer(Modifier.width(7.dp))
+
+                Column(modifier = Modifier.width(152.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("KAEL", style = MaterialTheme.typography.labelLarge, color = Color.White, fontSize = 11.sp)
+                        Text("${snapshot.playerGold}G", style = MaterialTheme.typography.labelSmall, color = EmberGold, fontSize = 9.sp)
+                    }
+
+                    Spacer(Modifier.height(3.dp))
+                    // Glossy Crimson HP bar with white leading sheen
+                    val hpRatio = (player.hp / player.maxHp).coerceIn(0f, 1f)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(11.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(Color(0xFF05070D))
+                            .border(0.8.dp, Color(0xFF6C84A8).copy(alpha = 0.7f), RoundedCornerShape(3.dp))
+                    ) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(EmberGold)
-                                .padding(horizontal = 5.dp, vertical = 1.dp)
-                        ) {
-                            Text("LV.${snapshot.playerLevel}", style = MaterialTheme.typography.labelSmall, color = VoidNight, fontSize = 8.sp)
-                        }
-                        Spacer(Modifier.width(5.dp))
-                        Text("KAEL", style = MaterialTheme.typography.labelLarge, color = Color.White, fontSize = 11.sp)
+                                .fillMaxWidth(hpRatio)
+                                .height(11.dp)
+                                .background(Brush.verticalGradient(listOf(Color(0xFFFF7A94), CrimsonHp, CrimsonHpDark)))
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(hpRatio)
+                                .height(2.dp)
+                                .background(Color.White.copy(alpha = 0.45f))
+                        )
+                        Text(
+                            "${player.hp.toInt()}/${player.maxHp.toInt()}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            fontSize = 7.sp,
+                            modifier = Modifier.align(Alignment.Center)
+                        )
                     }
-                    Text("${snapshot.playerGold}G", style = MaterialTheme.typography.labelSmall, color = EmberGold, fontSize = 9.sp)
-                }
 
-                Spacer(Modifier.height(4.dp))
-                // HP bar
-                val hpRatio = (player.hp / player.maxHp).coerceIn(0f, 1f)
-                Box(
-                    modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(3.dp)).background(Color.Black.copy(alpha = 0.7f))
-                ) {
-                    Box(modifier = Modifier.fillMaxWidth(hpRatio).height(10.dp).background(Brush.horizontalGradient(listOf(CrimsonHpDark, CrimsonHp))))
-                    Text("${player.hp.toInt()}/${player.maxHp.toInt()}", style = MaterialTheme.typography.labelSmall, color = Color.White, fontSize = 7.sp, modifier = Modifier.align(Alignment.Center))
-                }
+                    Spacer(Modifier.height(2.5.dp))
+                    // Razor Electric Cyan Energy (KHÍ / CHAKRA) bar
+                    val enRatio = (player.energy / player.maxEnergy).coerceIn(0f, 1f)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(Color(0xFF05070D))
+                            .border(0.6.dp, StormCyan.copy(alpha = 0.45f), RoundedCornerShape(2.dp))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(enRatio)
+                                .height(6.dp)
+                                .background(Brush.horizontalGradient(listOf(Color(0xFF0091EA), StormCyan, Color.White)))
+                        )
+                    }
 
-                Spacer(Modifier.height(3.dp))
-                // Energy bar
-                val enRatio = (player.energy / player.maxEnergy).coerceIn(0f, 1f)
-                Box(modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color.Black.copy(alpha = 0.7f))) {
-                    Box(modifier = Modifier.fillMaxWidth(enRatio).height(6.dp).background(Brush.horizontalGradient(listOf(StormCyan, JadeEnergy))))
-                }
+                    Spacer(Modifier.height(2.5.dp))
+                    // Slim Golden XP bar
+                    val xpRatio = (snapshot.playerXp.toFloat() / snapshot.playerXpToNext.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    Box(modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.Black.copy(alpha = 0.78f))) {
+                        Box(modifier = Modifier.fillMaxWidth(xpRatio).height(4.dp).background(EmberGold))
+                    }
 
-                Spacer(Modifier.height(3.dp))
-                // XP bar
-                val xpRatio = (snapshot.playerXp.toFloat() / snapshot.playerXpToNext.coerceAtLeast(1)).coerceIn(0f, 1f)
-                Box(modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(2.dp)).background(Color.Black.copy(alpha = 0.7f))) {
-                    Box(modifier = Modifier.fillMaxWidth(xpRatio).height(5.dp).background(EmberGold))
-                }
-
-                if (player.shield > 0f || player.comboCount >= 3) {
-                    Spacer(Modifier.height(3.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        if (player.shield > 0f) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Filled.Shield, contentDescription = null, tint = JadeEnergy, modifier = Modifier.size(11.dp))
-                                Spacer(Modifier.width(2.dp))
-                                Text("+${player.shield.toInt()}", style = MaterialTheme.typography.labelSmall, color = JadeEnergy, fontSize = 8.sp)
-                            }
-                        } else Spacer(Modifier.width(1.dp))
-                        if (player.comboCount >= 3) {
-                            Text("${player.comboCount} COMBO", style = MaterialTheme.typography.labelLarge, color = EmberGold, fontSize = 9.sp)
+                    if (player.shield > 0f) {
+                        Spacer(Modifier.height(2.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.Shield, contentDescription = null, tint = JadeEnergy, modifier = Modifier.size(10.dp))
+                            Spacer(Modifier.width(2.dp))
+                            Text("+${player.shield.toInt()}", style = MaterialTheme.typography.labelSmall, color = JadeEnergy, fontSize = 8.sp)
                         }
                     }
                 }
@@ -149,8 +203,8 @@ fun CombatHud(
                 onClick = onSkillTreeClick,
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
-                    .background(VoidNight.copy(alpha = 0.76f))
-                    .border(1.dp, if (skillPoints > 0) JadeEnergy else PanelBorder, RoundedCornerShape(10.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xFF1A2538), Color(0xFF080D17))))
+                    .border(1.4.dp, if (skillPoints > 0) JadeEnergy else Color(0xFF5A7194), RoundedCornerShape(10.dp))
                     .testTag("hud_skill_tree_button")
             ) {
                 Icon(Icons.Filled.AccountTree, contentDescription = "Cây kỹ năng", tint = if (skillPoints > 0) JadeEnergy else StormCyan, modifier = Modifier.size(20.dp))
@@ -159,15 +213,15 @@ fun CombatHud(
                 onClick = onBlacksmithClick,
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
-                    .background(VoidNight.copy(alpha = 0.76f))
-                    .border(1.dp, PanelBorder, RoundedCornerShape(10.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xFF1A2538), Color(0xFF080D17))))
+                    .border(1.4.dp, Color(0xFF5A7194), RoundedCornerShape(10.dp))
                     .testTag("hud_blacksmith_button")
             ) {
                 Icon(Icons.Filled.Build, contentDescription = "Lò rèn", tint = EmberGold, modifier = Modifier.size(20.dp))
             }
         }
 
-        // TOP-CENTER: Multi-bar Boss/Elite HP OR current Region badge
+        // TOP-CENTER: Metallic Hex-Badged Boss/Elite HP OR Region Badge
         if (boss != null) {
             val totalBars = boss.hpBars.coerceAtLeast(1)
             val hpPerBar = boss.maxHp / totalBars
@@ -180,50 +234,65 @@ fun CombatHud(
                 else -> CrimsonHp
             }
 
-            Column(
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = 10.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(VoidNight.copy(alpha = 0.82f))
-                    .border(1.5.dp, barColor.copy(alpha = 0.85f), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .background(Brush.verticalGradient(listOf(Color(0xFF1A2538), Color(0xFF070B14))))
+                    .border(1.8.dp, barColor, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
             ) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(
-                            text = (if (boss.isElite) "[TINH ANH] " else "") + boss.name.uppercase(),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = Color.White,
-                            fontSize = 11.sp
-                        )
-                        boss.marks.forEach { elem ->
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(elem.color.copy(alpha = 0.25f))
-                                    .border(1.dp, elem.color, RoundedCornerShape(4.dp))
-                                    .padding(horizontal = 4.dp, vertical = 1.dp)
-                            ) {
-                                Text(elem.shortName, style = MaterialTheme.typography.labelSmall, color = elem.color, fontSize = 7.sp)
+                // Glowing crest badge echoing the center hex emblem in reference UI
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xFF060A14))
+                        .border(1.6.dp, barColor, RoundedCornerShape(6.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("x$currentBarIndex", style = MaterialTheme.typography.labelLarge, color = barColor, fontSize = 11.sp)
+                }
+                Spacer(Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(
+                                text = (if (boss.isElite) "[TINH ANH] " else "") + boss.name.uppercase(),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White,
+                                fontSize = 11.sp
+                            )
+                            boss.marks.forEach { elem ->
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(elem.color.copy(alpha = 0.25f))
+                                        .border(1.dp, elem.color, RoundedCornerShape(4.dp))
+                                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                                ) {
+                                    Text(elem.shortName, style = MaterialTheme.typography.labelSmall, color = elem.color, fontSize = 7.sp)
+                                }
                             }
                         }
+                        Text("PHASE ${boss.phase}", style = MaterialTheme.typography.labelSmall, color = EmberGold, fontSize = 8.sp)
                     }
-                    Text("P${boss.phase} • x$currentBarIndex", style = MaterialTheme.typography.labelSmall, color = EmberGold, fontSize = 8.sp)
-                }
-                Spacer(Modifier.height(3.dp))
-                Box(modifier = Modifier.fillMaxWidth().height(9.dp).clip(RoundedCornerShape(3.dp)).background(Color.Black.copy(alpha = 0.78f))) {
-                    if (currentBarIndex > 1) Box(modifier = Modifier.fillMaxSize().background(barColor.copy(alpha = 0.25f)))
-                    Box(modifier = Modifier.fillMaxWidth(currentBarFill).height(9.dp).background(barColor))
+                    Spacer(Modifier.height(3.dp))
+                    Box(modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFF05070D))) {
+                        if (currentBarIndex > 1) Box(modifier = Modifier.fillMaxSize().background(barColor.copy(alpha = 0.24f)))
+                        Box(modifier = Modifier.fillMaxWidth(currentBarFill).height(10.dp).background(barColor))
+                        Box(modifier = Modifier.fillMaxWidth(currentBarFill).height(2.dp).background(Color.White.copy(alpha = 0.45f)))
+                    }
                 }
             }
         } else {
             Column(
                 modifier = Modifier
                     .clip(RoundedCornerShape(9.dp))
-                    .background(VoidNight.copy(alpha = 0.72f))
-                    .border(1.dp, PanelBorder, RoundedCornerShape(9.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xFF1A2538).copy(alpha = 0.88f), Color(0xFF080D17).copy(alpha = 0.88f))))
+                    .border(1.2.dp, Color(0xFF5A7194), RoundedCornerShape(9.dp))
                     .padding(horizontal = 12.dp, vertical = 5.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {

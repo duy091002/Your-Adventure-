@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
@@ -171,18 +172,25 @@ fun ActionSkillButton(
             .background(
                 Brush.radialGradient(
                     colors = listOf(
-                        if (pressed) accentColor.copy(alpha = 0.55f) else VoidNight.copy(alpha = 0.78f),
-                        VoidNight.copy(alpha = 0.92f)
+                        if (pressed) Color.White.copy(alpha = 0.65f) else accentColor.copy(alpha = if (onCooldown || !enabled) 0.08f else 0.24f),
+                        Color(0xFF0A1224).copy(alpha = 0.90f),
+                        Color(0xFF04070E).copy(alpha = 0.96f)
                     )
                 )
             )
             .border(
-                width = if (isUltimate) 3.dp else 2.dp,
+                width = if (isUltimate) 3.2.dp else 2.2.dp,
                 color = when {
-                    onCooldown || !enabled -> Color.White.copy(alpha = 0.22f)
+                    onCooldown || !enabled -> Color(0xFF475C7D).copy(alpha = 0.55f)
                     pressed -> Color.White
-                    else -> accentColor.copy(alpha = 0.92f)
+                    else -> accentColor.copy(alpha = 0.96f)
                 },
+                shape = CircleShape
+            )
+            .padding(2.dp)
+            .border(
+                width = 1.dp,
+                color = if (onCooldown || !enabled) Color.Transparent else Color.White.copy(alpha = 0.35f),
                 shape = CircleShape
             )
             .testTag(testTag)

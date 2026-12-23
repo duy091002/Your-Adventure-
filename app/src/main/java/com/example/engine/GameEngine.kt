@@ -16,8 +16,10 @@ import com.example.data.TriggerKind
 import com.example.manager.SkillTreeManager
 import com.example.ui.theme.CrimsonHp
 import com.example.ui.theme.EmberGold
+import com.example.ui.theme.EmberOrange
 import com.example.ui.theme.IceWhite
 import com.example.ui.theme.JadeEnergy
+import com.example.ui.theme.MysticViolet
 import com.example.ui.theme.StormCyan
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -54,6 +56,18 @@ class GameEngine {
     private val activeSlashes = mutableListOf<SlashArc>()
     private val activeAfterimages = mutableListOf<GhostAfterimage>()
     private val activeElementZones = mutableListOf<ElementZone>()
+    private val activeImpactRings = mutableListOf<ImpactRing>()
+    private val activeLightningBolts = mutableListOf<LightningBolt>()
+    private val activeFlashLines = mutableListOf<DiagonalFlashLine>()
+    private val activeGroundCracks = mutableListOf<GroundCrack>()
+    private var activeCutIn: CutInEvent? = null
+    private var hitstopTimer = 0f
+    private var impactFrameTimer = 0f
+    private var screenFlashAlpha = 0f
+    private var screenFlashColor: Color = Color.White
+    private var screenSpeedlineAlpha = 0f
+    private var auraBoltTimer = 0f
+    private var nextVfxSeed = 1
 
     private val campRespawnTimers = mutableMapOf<String, Float>()
     private val triggerCooldowns = mutableMapOf<String, Float>()
@@ -115,6 +129,16 @@ class GameEngine {
         activeSlashes.clear()
         activeAfterimages.clear()
         activeElementZones.clear()
+        activeImpactRings.clear()
+        activeLightningBolts.clear()
+        activeFlashLines.clear()
+        activeGroundCracks.clear()
+        activeCutIn = null
+        hitstopTimer = 0f
+        impactFrameTimer = 0f
+        screenFlashAlpha = 0f
+        screenSpeedlineAlpha = 0f
+        auraBoltTimer = 0f
         campRespawnTimers.clear()
         triggerCooldowns.clear()
         activeTriggerIds.clear()
@@ -155,7 +179,13 @@ class GameEngine {
             energy = if (progress.level > prevLevel) currentStats.maxEnergy else player.energy.coerceAtMost(currentStats.maxEnergy)
         )
         if (progress.level > prevLevel) {
-            burstParticles(player.x, player.y, 32, EmberGold, 280f)
+            burstParticles(player.x, player.y, 36, EmberGold, 300f)
+            spawnImpactRing(player.x, player.y, 195f, EmberGold, 0.52f, withSpikes = true)
+            spawnGroundCrack(player.x, player.y, 130f, EmberGold, 2.2f)
+            spawnLightning(player.x - 45f, player.y - 380f, player.x - 10f, player.y + 10f, EmberGold, 0.30f, 5.5f)
+            spawnLightning(player.x + 48f, player.y - 390f, player.x + 12f, player.y + 8f, IceWhite, 0.28f, 4.5f)
+            triggerScreenFlash(EmberGold, 0.42f)
+            triggerSpeedlines(0.68f)
             spawnDamageNumber(player.x, player.y - 52f, "LEVEL UP! LV.${progress.level}", EmberGold, true)
             val unlockNote = if (progress.level in 2..5) " + MỞ Ô KN ${progress.level - 1}!" else ""
             showBanner("LÊN CẤP LV.${progress.level}! (+2 ĐIỂM KN$unlockNote)", 3.0f)
@@ -246,12 +276,83 @@ class GameEngine {
             )
         )
         burstParticles(def.x, def.y, if (isBoss) 38 else 22, def.primaryColor, 290f)
-        shakeIntensity = maxOf(shakeIntensity, if (isBoss) 11f else 7f)
+        spawnImpactRing(def.x, def.y, if (isBoss) 225f else 140f, def.primaryColor, if (isBoss) 0.58f else 0.40f, true, isBoss)
+        spawnGroundCrack(def.x, def.y, if (isBoss) 180f else 115f, def.primaryColor, if (isBoss) 3.4f else 2.2f)
+        spawnLightning(def.x - 40f, def.y - 440f, def.x, def.y, def.primaryColor, 0.34f, if (isBoss) 6.5f else 4.8f)
+        if (isBoss) {
+            spawnLightning(def.x + 56f, def.y - 420f, def.x + 14f, def.y + 8f, IceWhite, 0.30f, 5.0f)
+            spawnFlashLine(def.x, def.y, -0.52f, 360f, def.primaryColor, 0.26f)
+            spawnFlashLine(def.x, def.y, 0.52f, 340f, IceWhite, 0.24f)
+            triggerImpactFrame(0.065f)
+            triggerScreenFlash(def.primaryColor, 0.50f)
+            triggerSpeedlines(0.82f)
+            triggerCutIn(def.name.uppercase(), def.title.uppercase(), def.primaryColor, 0.92f)
+        } else {
+            triggerScreenFlash(def.primaryColor, 0.28f)
+            triggerSpeedlines(0.50f)
+        }
+        shakeIntensity = maxOf(shakeIntensity, if (isBoss) 12f else 7f)
         showBanner(
             if (isBoss) "ĐẠI BOSS XUẤT HIỆN: ${def.name.uppercase()}!"
             else "PHỤC KÍCH TINH ANH: ${def.name.uppercase()}!",
             3.0f
         )
+    }
+
+    private fun spawnImpactRing(
+        x: Float, y: Float, maxRadius: Float, color: Color,
+        duration: Float = 0.38f, withSpikes: Boolean = true, isDarkFlame: Boolean = false
+    ) {
+        if (activeImpactRings.size < 18) {
+            activeImpactRings.add(ImpactRing(x, y, duration, duration, maxRadius, color, withSpikes, isDarkFlame))
+        }
+    }
+
+    private fun triggerCutIn(title: String, subtitle: String, accent: Color, duration: Float = 0.72f) {
+        activeCutIn = CutInEvent(title, subtitle, accent, duration, duration)
+    }
+
+    private fun spawnLightning(
+        x1: Float, y1: Float, x2: Float, y2: Float, color: Color,
+        duration: Float = 0.22f, thickness: Float = 4.5f
+    ) {
+        if (activeLightningBolts.size < 22) {
+            activeLightningBolts.add(LightningBolt(x1, y1, x2, y2, color, duration, duration, nextVfxSeed++, thickness))
+        }
+    }
+
+    private fun spawnFlashLine(
+        x: Float, y: Float, angleRad: Float, length: Float, color: Color, duration: Float = 0.20f
+    ) {
+        if (activeFlashLines.size < 20) {
+            activeFlashLines.add(DiagonalFlashLine(x, y, angleRad, length, color, duration, duration))
+        }
+    }
+
+    private fun spawnGroundCrack(
+        x: Float, y: Float, radius: Float, color: Color, duration: Float = 2.4f
+    ) {
+        if (activeGroundCracks.size >= 10) {
+            activeGroundCracks.removeAt(0)
+        }
+        activeGroundCracks.add(GroundCrack(x, y, radius, color, duration, duration, nextVfxSeed++))
+    }
+
+    private fun triggerScreenFlash(color: Color, alpha: Float = 0.42f) {
+        screenFlashColor = color
+        screenFlashAlpha = maxOf(screenFlashAlpha, alpha.coerceIn(0f, 0.85f))
+    }
+
+    private fun triggerImpactFrame(duration: Float = 0.06f) {
+        impactFrameTimer = maxOf(impactFrameTimer, duration)
+    }
+
+    private fun triggerSpeedlines(alpha: Float = 0.72f) {
+        screenSpeedlineAlpha = maxOf(screenSpeedlineAlpha, alpha.coerceIn(0f, 1f))
+    }
+
+    private fun triggerHitstop(duration: Float = 0.038f) {
+        hitstopTimer = maxOf(hitstopTimer, duration)
     }
 
     private fun spawnShadowClones(count: Int, durationSec: Float, damagePerHit: Float) {
@@ -274,7 +375,13 @@ class GameEngine {
                 )
             )
             burstParticles(cx, cy, 14, StormCyan, 180f)
+            spawnImpactRing(cx, cy, 102f, StormCyan, 0.36f, withSpikes = true)
+            spawnLightning(player.x, player.y - 10f, cx, cy - 10f, StormCyan, 0.28f, 4.2f)
         }
+        spawnGroundCrack(player.x, player.y + 10f, 96f, StormCyan, 1.8f)
+        triggerScreenFlash(StormCyan, 0.32f)
+        triggerSpeedlines(0.68f)
+        triggerCutIn("PHÂN THÂN ẢNH!", "TRIỆU HỒI x$count BÓNG ẢNH", StormCyan, 0.65f)
         spawnDamageNumber(player.x, player.y - 44f, "PHÂN THÂN x$count!", StormCyan, true)
     }
 
@@ -300,6 +407,7 @@ class GameEngine {
         player = player.copy(facingX = aim.x, facingY = aim.y, attackTimer = 0.22f)
 
         activeSlashes.add(SlashArc(player.x + aim.x * 26f, player.y + aim.y * 26f, angle, 96f, IceWhite, 0.2f, 0.2f))
+        spawnFlashLine(player.x + aim.x * 52f, player.y + aim.y * 52f, angle + 0.55f, 155f, if (player.comboCount >= 10) EmberGold else StormCyan, 0.16f)
         applyAreaDamage(player.x + aim.x * 54f, player.y + aim.y * 54f, 102f, currentStats.attack, 42f, IceWhite, 0f, null)
         spawnProjectile(true, player.x + aim.x * 26f, player.y + aim.y * 26f, aim.x * 540f, aim.y * 540f, 11f, currentStats.attack * 0.50f, 0.40f, IceWhite, false, false, 0f, 18f, 0f, 0f, null)
         player = player.copy(energy = (player.energy + 6f).coerceAtMost(player.maxEnergy))
@@ -307,9 +415,12 @@ class GameEngine {
 
     fun triggerDash() {
         if (phase == GamePhase.DEFEAT) return
+        val startX = player.x; val startY = player.y
         val dashed = playerController.startDash(player, moveInput) ?: return
         player = dashed
-        burstParticles(player.x, player.y, 10, IceWhite, 160f)
+        burstParticles(player.x, player.y, 12, IceWhite, 170f)
+        spawnLightning(startX, startY, startX + player.dashDirX * 125f, startY + player.dashDirY * 125f, StormCyan, 0.20f, 3.8f)
+        triggerSpeedlines(0.45f)
     }
 
     fun triggerSkill(slot: Int) {
@@ -335,7 +446,80 @@ class GameEngine {
             onBurstParticles = { x, y, count, color, speed -> burstParticles(x, y, count, color, speed) },
             onScreenShake = { shakeIntensity = maxOf(shakeIntensity, it) }
         )
-        if (updated != null) player = updated
+        if (updated != null) {
+            player = updated
+            val skillId = currentProgress.equippedSkills[slot]
+            val node = skillId?.let { GameCatalog.getSkillById(it) }
+            val accent = node?.element?.color ?: StormCyan
+            val aimAngle = atan2(aim.y, aim.x)
+            when (skillId) {
+                "elem_hoa" -> {
+                    spawnGroundCrack(player.x + aim.x * 95f, player.y + aim.y * 95f, 105f, EmberOrange, 2.3f)
+                    spawnFlashLine(player.x + aim.x * 90f, player.y + aim.y * 90f, aimAngle, 220f, EmberOrange, 0.22f)
+                    triggerScreenFlash(EmberOrange, 0.30f)
+                    triggerSpeedlines(0.56f)
+                    spawnImpactRing(player.x + aim.x * 65f, player.y + aim.y * 65f, 138f, EmberOrange, 0.36f, true, false)
+                }
+                "elem_thuy" -> {
+                    spawnFlashLine(player.x + aim.x * 95f, player.y + aim.y * 95f, aimAngle + 0.12f, 240f, StormCyan, 0.22f)
+                    triggerScreenFlash(StormCyan, 0.28f)
+                    triggerSpeedlines(0.54f)
+                    spawnImpactRing(player.x + aim.x * 60f, player.y + aim.y * 60f, 132f, StormCyan, 0.36f, true, false)
+                }
+                "elem_kim" -> {
+                    spawnFlashLine(player.x + aim.x * 110f, player.y + aim.y * 110f, aimAngle - 0.35f, 250f, IceWhite, 0.20f)
+                    spawnFlashLine(player.x + aim.x * 110f, player.y + aim.y * 110f, aimAngle + 0.35f, 250f, StormCyan, 0.22f)
+                    spawnLightning(player.x, player.y - 6f, player.x + aim.x * 260f, player.y + aim.y * 260f, StormCyan, 0.24f, 4.8f)
+                    triggerSpeedlines(0.52f)
+                    spawnImpactRing(player.x, player.y, 128f, accent, 0.34f, withSpikes = true)
+                }
+                "elem_moc" -> {
+                    spawnGroundCrack(player.x + aim.x * 105f, player.y + aim.y * 105f, 118f, JadeEnergy, 2.5f)
+                    triggerScreenFlash(JadeEnergy, 0.24f)
+                    spawnImpactRing(player.x + aim.x * 80f, player.y + aim.y * 80f, 138f, JadeEnergy, 0.36f, withSpikes = true)
+                }
+                "elem_tho" -> {
+                    spawnGroundCrack(player.x, player.y + 8f, 165f, EmberGold, 3.2f)
+                    spawnImpactRing(player.x, player.y, 175f, EmberGold, 0.42f, true, false)
+                    triggerHitstop(0.036f)
+                    triggerScreenFlash(EmberGold, 0.34f)
+                    triggerSpeedlines(0.62f)
+                }
+                "tech_crimson_wave" -> {
+                    spawnFlashLine(player.x + aim.x * 115f, player.y + aim.y * 115f, aimAngle, 320f, CrimsonHp, 0.25f)
+                    spawnImpactRing(player.x, player.y, 150f, CrimsonHp, 0.38f, true, true)
+                    triggerScreenFlash(CrimsonHp, 0.26f)
+                    triggerSpeedlines(0.58f)
+                }
+                "tech_jade_guard" -> {
+                    spawnGroundCrack(player.x, player.y + 8f, 92f, JadeEnergy, 1.8f)
+                    spawnImpactRing(player.x, player.y, 135f, JadeEnergy, 0.38f, withSpikes = true)
+                    triggerScreenFlash(JadeEnergy, 0.22f)
+                }
+                "tech_thunder_step" -> {
+                    spawnLightning(player.x, player.y - 380f, player.x, player.y, StormCyan, 0.28f, 5.8f)
+                    spawnLightning(player.x - aim.x * 180f, player.y - aim.y * 180f, player.x, player.y, IceWhite, 0.24f, 4.6f)
+                    triggerSpeedlines(0.70f)
+                    spawnImpactRing(player.x, player.y, 142f, StormCyan, 0.34f, withSpikes = true)
+                }
+                "tech_blade_storm" -> {
+                    spawnImpactRing(player.x, player.y, 215f, MysticViolet, 0.48f, true, true)
+                    spawnGroundCrack(player.x, player.y, 158f, MysticViolet, 2.8f)
+                    spawnFlashLine(player.x, player.y, 0.45f, 390f, MysticViolet, 0.26f)
+                    spawnFlashLine(player.x, player.y, -0.45f, 390f, IceWhite, 0.24f)
+                    spawnFlashLine(player.x, player.y, 1.32f, 360f, StormCyan, 0.24f)
+                    spawnFlashLine(player.x, player.y, -1.32f, 360f, MysticViolet, 0.24f)
+                    spawnLightning(player.x - 50f, player.y - 380f, player.x, player.y, MysticViolet, 0.30f, 5.5f)
+                    triggerImpactFrame(0.055f)
+                    triggerHitstop(0.042f)
+                    triggerScreenFlash(MysticViolet, 0.44f)
+                    triggerSpeedlines(0.90f)
+                    triggerCutIn("VẠN KIẾM QUY TÔNG!", "BÃO KIẾM 360°", MysticViolet, 0.72f)
+                }
+                "tech_shadow_clone" -> { /* emitted in spawnShadowClones */ }
+                else -> spawnImpactRing(player.x, player.y, 128f, accent, 0.34f, withSpikes = true)
+            }
+        }
     }
 
     private fun resolveAimDirection(): Vec2 {
@@ -360,14 +544,59 @@ class GameEngine {
         elapsedSec += dt
         basicAttackCd = (basicAttackCd - dt).coerceAtLeast(0f)
         shakeIntensity = (shakeIntensity - dt * 28f).coerceAtLeast(0f)
+        impactFrameTimer = (impactFrameTimer - dt).coerceAtLeast(0f)
+        screenFlashAlpha = (screenFlashAlpha - dt * 2.1f).coerceAtLeast(0f)
+        screenSpeedlineAlpha = (screenSpeedlineAlpha - dt * 1.9f).coerceAtLeast(0f)
         if (bannerTimer > 0f) {
             bannerTimer -= dt
             if (bannerTimer <= 0f) alertBannerText = ""
         }
 
+        // Sakuga Hitstop freeze-frame: pauses movement/AI for crisp impact punch while VFX keep glowing
+        if (hitstopTimer > 0f) {
+            hitstopTimer = (hitstopTimer - dt).coerceAtLeast(0f)
+            updateSlashes(dt * 0.35f)
+            updateImpactRings(dt * 0.5f)
+            updateLightningBolts(dt * 0.6f)
+            updateFlashLines(dt * 0.5f)
+            updateParticles(dt * 0.35f)
+            activeCutIn?.let { ci -> ci.life -= dt; if (ci.life <= 0f) activeCutIn = null }
+            return snapshot()
+        }
+
         skillSystem.tick(dt)
         player = player.copy(energy = (player.energy + currentStats.energyRegen * dt).coerceAtMost(player.maxEnergy))
         player = playerController.updateMovement(player, moveInput, currentStats.moveSpeed, dt, worldWidth, worldHeight)
+
+        // Ambient crackling lightning arcs around Kael at high combo and enraged bosses
+        auraBoltTimer -= dt
+        if (auraBoltTimer <= 0f) {
+            auraBoltTimer = 0.26f
+            if (player.comboCount >= 10) {
+                val a1 = Random.nextFloat() * (Math.PI * 2f).toFloat()
+                val a2 = a1 + 1.8f + Random.nextFloat() * 0.9f
+                val arcCol = if (player.comboCount >= 16) EmberGold else MysticViolet
+                spawnLightning(
+                    player.x + cos(a1) * 44f, player.y - 8f + sin(a1) * 32f,
+                    player.x + cos(a2) * 46f, player.y - 10f + sin(a2) * 34f,
+                    arcCol, 0.16f, 3.0f
+                )
+            }
+            activeEnemies.firstOrNull { (it.kind == EnemyKind.BOSS && it.phase >= 2) && hypot(it.x - player.x, it.y - player.y) < 920f }?.let { b ->
+                val a1 = Random.nextFloat() * (Math.PI * 2f).toFloat()
+                val a2 = a1 + 2.1f
+                val col = when (b.bossTheme) {
+                    BossTheme.RAIN_VILLAGE -> MysticViolet
+                    BossTheme.EMBER_TEMPLE -> EmberOrange
+                    BossTheme.ASTRAL_CITADEL -> StormCyan
+                }
+                spawnLightning(
+                    b.x + cos(a1) * 64f, b.y - 14f + sin(a1) * 46f,
+                    b.x + cos(a2) * 68f, b.y - 18f + sin(a2) * 52f,
+                    col, 0.18f, 3.4f
+                )
+            }
+        }
 
         val lerp = (dt * 7.5f).coerceIn(0f, 1f)
         cameraX += (player.x - cameraX) * lerp
@@ -436,8 +665,16 @@ class GameEngine {
         updateProjectiles(dt)
         updateTelegraphs(dt)
         updateSlashes(dt)
+        updateImpactRings(dt)
+        updateLightningBolts(dt)
+        updateFlashLines(dt)
+        updateGroundCracks(dt)
         updateParticles(dt)
         updateDamageNumbers(dt)
+        activeCutIn?.let { ci ->
+            ci.life -= dt
+            if (ci.life <= 0f) activeCutIn = null
+        }
 
         val activeBoss = activeEnemies.firstOrNull {
             (it.kind == EnemyKind.BOSS || it.isElite) && hypot(it.x - player.x, it.y - player.y) < 880f
@@ -573,8 +810,30 @@ class GameEngine {
             )
         }
 
-        burstParticles(enemy.x, enemy.y, if (rx.isUltimate3) 34 else 16, rx.color, if (rx.isUltimate3) 310f else 220f)
-        shakeIntensity = maxOf(shakeIntensity, if (rx.isUltimate3) 12f else 5.5f)
+        burstParticles(enemy.x, enemy.y, if (rx.isUltimate3) 38 else 18, rx.color, if (rx.isUltimate3) 320f else 225f)
+        spawnImpactRing(enemy.x, enemy.y, if (rx.isUltimate3) 248f else 142f, if (rx.isUltimate3) rx.color else EmberGold, if (rx.isUltimate3) 0.58f else 0.38f, true, rx.isUltimate3)
+        spawnGroundCrack(enemy.x, enemy.y + 8f, if (rx.isUltimate3) 175f else 98f, rx.color, if (rx.isUltimate3) 3.4f else 2.0f)
+        if (rx.isUltimate3) {
+            spawnImpactRing(enemy.x, enemy.y, 175f, IceWhite, 0.44f, true, false)
+            spawnLightning(enemy.x - 45f, enemy.y - 440f, enemy.x, enemy.y, rx.color, 0.32f, 6.2f)
+            spawnLightning(enemy.x + 58f, enemy.y - 420f, enemy.x + 12f, enemy.y, IceWhite, 0.28f, 5.0f)
+            spawnLightning(enemy.x - 10f, enemy.y - 460f, enemy.x - 18f, enemy.y + 10f, EmberGold, 0.26f, 4.4f)
+            spawnFlashLine(enemy.x, enemy.y, -0.58f, 380f, rx.color, 0.28f)
+            spawnFlashLine(enemy.x, enemy.y, 0.58f, 380f, IceWhite, 0.26f)
+            triggerImpactFrame(0.065f)
+            triggerHitstop(0.055f)
+            triggerScreenFlash(rx.color, 0.56f)
+            triggerSpeedlines(0.92f)
+            triggerCutIn(rx.name.uppercase() + "!", "NGŨ HÀNH HỢP KÍCH 3 HỆ", rx.color, 0.88f)
+        } else {
+            spawnFlashLine(enemy.x, enemy.y, (Random.nextFloat() - 0.5f) * 1.4f, 220f, rx.color, 0.20f)
+            if (rx.name == "Lốc Xoáy" || rx.name == "Bão Tố" || rx.name == "Phong Hỏa" || rx.name == "Hơi Nước" || rx.name == "Nham Thạch") {
+                spawnLightning(enemy.x + (Random.nextFloat() - 0.5f) * 60f, enemy.y - 290f, enemy.x, enemy.y, rx.color, 0.24f, 4.8f)
+            }
+            triggerSpeedlines(0.60f)
+            triggerScreenFlash(rx.color, 0.26f)
+        }
+        shakeIntensity = maxOf(shakeIntensity, if (rx.isUltimate3) 13f else 6f)
         spawnDamageNumber(
             enemy.x, enemy.y - enemy.radius - 26f,
             if (rx.isUltimate3) "★ ${rx.name.uppercase()}!" else rx.name.uppercase(),
@@ -650,7 +909,15 @@ class GameEngine {
                     onBurstParticles = { x, y, cnt, color, speed -> burstParticles(x, y, cnt, color, speed) },
                     onPhaseChange = { newPhase ->
                         showBanner("${e.name.uppercase()} — PHASE $newPhase!", 2.2f)
-                        shakeIntensity = 10f
+                        spawnImpactRing(e.x, e.y, 225f, CrimsonHp, 0.54f, true, true)
+                        spawnGroundCrack(e.x, e.y + 10f, 190f, CrimsonHp, 3.6f)
+                        spawnLightning(e.x - 42f, e.y - 430f, e.x, e.y, CrimsonHp, 0.32f, 6.2f)
+                        spawnLightning(e.x + 54f, e.y - 420f, e.x + 12f, e.y, IceWhite, 0.28f, 4.8f)
+                        triggerImpactFrame(0.065f)
+                        triggerScreenFlash(CrimsonHp, 0.52f)
+                        triggerSpeedlines(0.85f)
+                        triggerCutIn("${e.name.uppercase()}!", "CUỒNG NỘ • PHASE $newPhase", CrimsonHp, 0.82f)
+                        shakeIntensity = 11f
                     }
                 )
             } else {
@@ -744,16 +1011,22 @@ class GameEngine {
                 shakeIntensity = maxOf(shakeIntensity, 7.5f)
                 when (t.shape) {
                     TelegraphShape.CIRCLE -> {
-                        burstParticles(t.x, t.y, 18, t.color, 210f)
+                        burstParticles(t.x, t.y, 20, t.color, 220f)
+                        spawnImpactRing(t.x, t.y, t.radius * 1.15f, t.color, 0.36f, withSpikes = true)
+                        spawnGroundCrack(t.x, t.y, t.radius * 0.85f, t.color, 2.2f)
+                        spawnLightning(t.x, t.y - 310f, t.x, t.y, t.color, 0.22f, 4.5f)
                         if (hypot(player.x - t.x, player.y - t.y) <= t.radius + player.radius * 0.6f) damagePlayer(t.damage)
                     }
                     TelegraphShape.RING -> {
-                        burstParticles(t.x, t.y, 24, t.color, 280f)
+                        burstParticles(t.x, t.y, 26, t.color, 290f)
+                        spawnImpactRing(t.x, t.y, t.radius * 1.05f, t.color, 0.40f, withSpikes = true, isDarkFlame = true)
+                        spawnGroundCrack(t.x, t.y, t.radius * 0.72f, t.color, 2.4f)
                         if (hypot(player.x - t.x, player.y - t.y) in t.innerRadius..t.radius) damagePlayer(t.damage)
                     }
                     TelegraphShape.LINE -> {
                         val d = distPointToSegment(player.x, player.y, t.x, t.y, t.endX, t.endY)
-                        burstParticles((t.x + t.endX) / 2f, (t.y + t.endY) / 2f, 16, t.color, 190f)
+                        burstParticles((t.x + t.endX) / 2f, (t.y + t.endY) / 2f, 18, t.color, 200f)
+                        spawnLightning(t.x, t.y, t.endX, t.endY, t.color, 0.24f, 5.2f)
                         if (d <= t.radius * 0.65f + player.radius * 0.5f) damagePlayer(t.damage)
                     }
                 }
@@ -802,6 +1075,15 @@ class GameEngine {
 
         player = player.copy(comboCount = player.comboCount + 1, comboResetTimer = 3.0f)
         burstParticles(enemy.x, enemy.y, if (isCrit) 10 else 6, if (isCrit) EmberGold else color, 175f)
+        if (isCrit) {
+            spawnImpactRing(enemy.x, enemy.y, 92f, EmberGold, 0.30f, withSpikes = true)
+            spawnFlashLine(enemy.x, enemy.y, (Random.nextFloat() - 0.5f) * 1.6f, 195f, EmberGold, 0.16f)
+            triggerSpeedlines(0.28f)
+            triggerHitstop(0.018f)
+            if (player.comboCount >= 8) {
+                spawnLightning(enemy.x, enemy.y - 160f, enemy.x, enemy.y, EmberGold, 0.16f, 3.6f)
+            }
+        }
         spawnDamageNumber(
             enemy.x + (Random.nextFloat() - 0.5f) * 26f,
             enemy.y - enemy.radius - 10f,
@@ -871,6 +1153,26 @@ class GameEngine {
         while (iter.hasNext()) { val s = iter.next(); s.life -= dt; if (s.life <= 0f) iter.remove() }
     }
 
+    private fun updateImpactRings(dt: Float) {
+        val iter = activeImpactRings.iterator()
+        while (iter.hasNext()) { val r = iter.next(); r.life -= dt; if (r.life <= 0f) iter.remove() }
+    }
+
+    private fun updateLightningBolts(dt: Float) {
+        val iter = activeLightningBolts.iterator()
+        while (iter.hasNext()) { val b = iter.next(); b.life -= dt; if (b.life <= 0f) iter.remove() }
+    }
+
+    private fun updateFlashLines(dt: Float) {
+        val iter = activeFlashLines.iterator()
+        while (iter.hasNext()) { val fl = iter.next(); fl.life -= dt; if (fl.life <= 0f) iter.remove() }
+    }
+
+    private fun updateGroundCracks(dt: Float) {
+        val iter = activeGroundCracks.iterator()
+        while (iter.hasNext()) { val c = iter.next(); c.life -= dt; if (c.life <= 0f) iter.remove() }
+    }
+
     private fun updateParticles(dt: Float) {
         val iter = activeParticles.iterator()
         while (iter.hasNext()) {
@@ -910,7 +1212,12 @@ class GameEngine {
             cameraX = cameraX, cameraY = cameraY, cameraZoom = cameraZoom,
             regionName = region.name, regionSubtitle = region.subtitle, theme = region.theme,
             phase = phase, alertBannerText = alertBannerText, elapsedSec = elapsedSec,
-            shakeIntensity = shakeIntensity, player = player,
+            shakeIntensity = shakeIntensity,
+            impactFrameTimer = impactFrameTimer,
+            screenFlashAlpha = screenFlashAlpha,
+            screenFlashColor = screenFlashColor,
+            screenSpeedlineAlpha = screenSpeedlineAlpha,
+            player = player,
             clones = activeClones.map { it.copy() },
             playerLevel = currentProgress.level, playerXp = currentProgress.xp,
             playerXpToNext = currentProgress.xpToNextLevel, playerGold = currentProgress.gold,
@@ -923,7 +1230,13 @@ class GameEngine {
             triggers = triggerStates,
             elementZones = activeElementZones.map { it.copy() },
             projectiles = activeProjectiles.toList(), telegraphs = activeTelegraphs.map { it.copy() },
-            slashes = activeSlashes.map { it.copy() }, particles = activeParticles.toList(),
+            slashes = activeSlashes.map { it.copy() },
+            impactRings = activeImpactRings.map { it.copy() },
+            lightningBolts = activeLightningBolts.map { it.copy() },
+            flashLines = activeFlashLines.map { it.copy() },
+            groundCracks = activeGroundCracks.map { it.copy() },
+            activeCutIn = activeCutIn?.copy(),
+            particles = activeParticles.toList(),
             damageNumbers = activeDamageNumbers.toList(), afterimages = activeAfterimages.map { it.copy() },
             skillCooldowns = skillSystem.cooldowns.toMap(), skillMaxCooldowns = skillSystem.maxCooldowns.toMap(),
             activeSkillNames = skillSystem.activeSkillNames.toMap(), renderTick = renderTick

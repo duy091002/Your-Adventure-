@@ -2,7 +2,6 @@ package com.example.data
 
 import androidx.compose.ui.graphics.Color
 
-// --- Enum định nghĩa hệ thống ---
 enum class SkillBranch(val displayName: String) {
     OFFENSE("Tấn Công"),
     DEFENSE("Phòng Thủ"),
@@ -40,7 +39,62 @@ enum class BossTheme {
     ASTRAL_CITADEL
 }
 
-// --- Cấu trúc dữ liệu tĩnh (tương đương ScriptableObject trong Unity) ---
+enum class TriggerKind {
+    ELITE,
+    BOSS
+}
+
+data class SavePointDef(
+    val id: String,
+    val name: String,
+    val regionName: String,
+    val theme: BossTheme,
+    val x: Float,
+    val y: Float
+)
+
+data class WorldRegionDef(
+    val id: String,
+    val name: String,
+    val subtitle: String,
+    val theme: BossTheme,
+    val minX: Float,
+    val minY: Float,
+    val maxX: Float,
+    val maxY: Float,
+    val recommendedLevel: Int
+)
+
+data class MonsterCampDef(
+    val id: String,
+    val x: Float,
+    val y: Float,
+    val radius: Float,
+    val count: Int,
+    val levelScale: Float,
+    val theme: BossTheme
+)
+
+data class AmbushTriggerDef(
+    val id: String,
+    val kind: TriggerKind,
+    val name: String,
+    val title: String,
+    val theme: BossTheme,
+    val x: Float,
+    val y: Float,
+    val triggerRadius: Float,
+    val maxHp: Float,
+    val hpBars: Int,
+    val damage: Float,
+    val moveSpeed: Float,
+    val enemyRadius: Float,
+    val goldReward: Int,
+    val xpReward: Int,
+    val materialDrops: Map<MaterialType, Int>,
+    val primaryColor: Color
+)
+
 data class SkillNodeData(
     val id: String,
     val name: String,
@@ -48,14 +102,14 @@ data class SkillNodeData(
     val type: SkillType,
     val description: String,
     val maxLevel: Int,
-    val tier: Int, // 0..3 (độ sâu trên cây)
-    val column: Int, // -1, 0, 1 (vị trí ngang trong nhánh)
+    val tier: Int,
+    val column: Int,
     val prerequisiteId: String? = null,
     val energyCost: Float = 0f,
     val cooldownSec: Float = 0f,
-    val basePower: Float = 1f, // hệ số sát thương hoặc lượng buff
+    val basePower: Float = 1f,
     val powerPerLevel: Float = 0.25f,
-    val activeSlotIndex: Int? = null // 0=S1, 1=S2, 2=S3, 3=ULT
+    val activeSlotIndex: Int? = null
 )
 
 data class BossData(
@@ -63,7 +117,7 @@ data class BossData(
     val name: String,
     val title: String,
     val maxHp: Float,
-    val hpBars: Int, // số tầng thanh máu
+    val hpBars: Int,
     val damage: Float,
     val moveSpeed: Float,
     val radius: Float,
@@ -148,7 +202,11 @@ data class PlayerProgress(
     val equippedArmorId: String = "arm_wanderer_cloak",
     val equippedRelicId: String? = null,
     val clearedStages: Set<Int> = emptySet(),
-    val bestTimesSec: Map<Int, Int> = emptyMap()
+    val bestTimesSec: Map<Int, Int> = emptyMap(),
+    // Open world save point & discovered shrines
+    val lastSavePointId: String = "sp_start",
+    val unlockedSavePoints: Set<String> = setOf("sp_start"),
+    val defeatedTriggers: Set<String> = emptySet()
 ) {
     val xpToNextLevel: Int
         get() = 100 + (level - 1) * 75

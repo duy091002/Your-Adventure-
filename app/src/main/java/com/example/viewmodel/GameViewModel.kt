@@ -8,8 +8,9 @@ import com.example.data.GameDatabase
 import com.example.data.GameRepository
 import com.example.data.PlayerProgress
 import com.example.data.PlayerStats
-import com.example.engine.BattleRewardSummary
+import com.example.data.SavePointDef
 import com.example.engine.GameEngine
+import com.example.engine.KillRewardEvent
 import com.example.engine.Vec2
 import com.example.engine.WorldRenderSnapshot
 import com.example.manager.EquipmentSystem
@@ -42,9 +43,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val _stats = MutableStateFlow(SkillTreeManager.computeTotalStats(PlayerProgress()))
     val stats: StateFlow<PlayerStats> = _stats.asStateFlow()
 
-    private val _selectedStageId = MutableStateFlow(1)
-    val selectedStageId: StateFlow<Int> = _selectedStageId.asStateFlow()
-
     private val _isPaused = MutableStateFlow(false)
     val isPaused: StateFlow<Boolean> = _isPaused.asStateFlow()
 
@@ -54,19 +52,25 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
 
+    // Remember whether Skill Tree / Blacksmith was opened from inside the open world
+    private var returnScreenAfterSubmenu: GameScreen = GameScreen.TITLE
+    private var worldStarted: Boolean = false
+
     init {
         viewModelScope.launch {
             val saved = repository.playerProgress.first()
             applyProgress(saved, persist = false)
         }
-        engine.onBattleVictory = { summary ->
-            handleVictoryRewards(summary)
-        }
+        engine.onKillReward = { event -> handleKillReward(event) }
+        engine.onSavePointActivated = { sp, isNew -> handleSavePoint(sp, isNew) }
     }
 
     private fun applyProgress(newProgress: PlayerProgress, persist: Boolean = true) {
         _progress.value = newProgress
         _stats.value = SkillTreeManager.computeTotalStats(newProgress)
+        if (worldStarted) {
+            engine.syncProgress(newProgress)
+        }
         if (persist) {
             viewModelScope.launch {
                 repository.saveProgress(newProgress)
@@ -75,17 +79,49 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun navigateTo(target: GameScreen) {
+        if (target == GameScreen.TITLE || target == GameScreen.STAGE_SELECT) {
+            returnScreenAfterSubmenu = GameScreen.TITLE
+        }
         _isPaused.value = false
         _screen.value = target
     }
 
-    fun startBattle(stageId: Int = _selectedStageId.value) {
-        _selectedStageId.value = stageId
-        val stage = GameCatalog.getStageById(stageId)
+    fun openSubmenuFromBattle(target: GameScreen) {
+        returnScreenAfterSubmenu = GameScreen.BATTLE
+        _isPaused.value = true
+        _screen.value = target
+    }
+
+    fun returnFromSubmenu() {
         _isPaused.value = false
-        engine.startStage(stage, _progress.value)
+        _screen.value = returnScreenAfterSubmenu
+        if (returnScreenAfterSubmenu == GameScreen.BATTLE) {
+            _renderSnapshot.value = engine.snapshot()
+        }
+    }
+
+    fun enterOpenWorld(spawnSavePointId: String? = null) {
+        val spId = spawnSavePointId ?: _progress.value.lastSavePointId
+        worldStarted = true
+        _isPaused.value = false
+        engine.enterOpenWorld(_progress.value, spId)
         _renderSnapshot.value = engine.snapshot()
         _screen.value = GameScreen.BATTLE
+    }
+
+    fun respawnAtSavePoint() {
+        _isPaused.value = false
+        engine.respawnAtSavePoint()
+        _renderSnapshot.value = engine.snapshot()
+    }
+
+    fun saveAtNearbyCheckpoint() {
+        val sp = engine.saveAtNearbyCheckpoint()
+        if (sp == null) {
+            showToast("Hãy đứng gần Trụ Lưu Trữ (ngọn lửa xanh).")
+        } else {
+            _renderSnapshot.value = engine.snapshot()
+        }
     }
 
     fun togglePause() {
@@ -175,11 +211,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _toastMessage.value = null
     }
 
-    private fun handleVictoryRewards(summary: BattleRewardSummary) {
+    private fun handleKillReward(event: KillRewardEvent) {
         val cur = _progress.value
-        val totalXp = cur.xp + summary.xpEarned
         var lvl = cur.level
-        var remXp = totalXp
+        var remXp = cur.xp + event.xpGained
         var gainedSp = 0
         while (remXp >= (100 + (lvl - 1) * 75)) {
             remXp -= (100 + (lvl - 1) * 75)
@@ -187,24 +222,33 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             gainedSp += 2
         }
         val newMats = cur.materials.toMutableMap()
-        summary.materialsEarned.forEach { (mat, qty) ->
+        event.materials.forEach { (mat, qty) ->
             newMats[mat] = (newMats[mat] ?: 0) + qty
         }
-        val prevBest = cur.bestTimesSec[summary.stageId]
-        val newBest = if (prevBest == null || summary.elapsedSec < prevBest) {
-            cur.bestTimesSec + (summary.stageId to summary.elapsedSec)
-        } else cur.bestTimesSec
+        val newDefeated = if (event.triggerIdCompleted != null) {
+            cur.defeatedTriggers + event.triggerIdCompleted
+        } else cur.defeatedTriggers
 
         applyProgress(
             cur.copy(
                 level = lvl,
                 xp = remXp,
-                skillPoints = cur.skillPoints + gainedSp + 1,
-                gold = cur.gold + summary.goldEarned,
+                skillPoints = cur.skillPoints + gainedSp,
+                gold = cur.gold + event.goldGained,
                 materials = newMats,
-                clearedStages = cur.clearedStages + summary.stageId,
-                bestTimesSec = newBest
+                defeatedTriggers = newDefeated
             )
         )
+    }
+
+    private fun handleSavePoint(sp: SavePointDef, isNew: Boolean) {
+        val cur = _progress.value
+        applyProgress(
+            cur.copy(
+                lastSavePointId = sp.id,
+                unlockedSavePoints = cur.unlockedSavePoints + sp.id
+            )
+        )
+        showToast(if (isNew) "Đã mở khóa điểm lưu: ${sp.name}!" else "Đã lưu tiến trình tại ${sp.name}!")
     }
 }

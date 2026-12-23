@@ -28,7 +28,10 @@ data class PlayerSaveEntity(
     val equippedArmorId: String,
     val equippedRelicId: String?,
     val clearedStagesCsv: String,
-    val bestTimesJson: String
+    val bestTimesJson: String,
+    val lastSavePointId: String = "sp_start",
+    val unlockedSavePointsCsv: String = "sp_start",
+    val defeatedTriggersCsv: String = ""
 )
 
 @Dao
@@ -40,7 +43,7 @@ interface PlayerSaveDao {
     suspend fun upsertSave(save: PlayerSaveEntity)
 }
 
-@Database(entities = [PlayerSaveEntity::class], version = 1, exportSchema = false)
+@Database(entities = [PlayerSaveEntity::class], version = 2, exportSchema = false)
 abstract class GameDatabase : RoomDatabase() {
     abstract fun playerSaveDao(): PlayerSaveDao
 
@@ -54,7 +57,10 @@ abstract class GameDatabase : RoomDatabase() {
                     context.applicationContext,
                     GameDatabase::class.java,
                     "your_adventure_save.db"
-                ).build().also { INSTANCE = it }
+                )
+                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
     }
@@ -91,7 +97,10 @@ class GameRepository(private val dao: PlayerSaveDao) {
             equippedArmorId = equippedArmorId,
             equippedRelicId = equippedRelicId,
             clearedStagesCsv = clearedStr,
-            bestTimesJson = timesStr
+            bestTimesJson = timesStr,
+            lastSavePointId = lastSavePointId,
+            unlockedSavePointsCsv = unlockedSavePoints.joinToString(","),
+            defeatedTriggersCsv = defeatedTriggers.joinToString(",")
         )
     }
 
@@ -100,30 +109,22 @@ class GameRepository(private val dao: PlayerSaveDao) {
         materialsJson.split(";").forEach { token ->
             val parts = token.split(":")
             if (parts.size == 2) {
-                runCatching {
-                    materials[MaterialType.valueOf(parts[0])] = parts[1].toInt()
-                }
+                runCatching { materials[MaterialType.valueOf(parts[0])] = parts[1].toInt() }
             }
         }
         val skillLevels = mutableMapOf<String, Int>()
         skillLevelsJson.split(";").forEach { token ->
             val parts = token.split(":")
-            if (parts.size == 2) {
-                parts[1].toIntOrNull()?.let { skillLevels[parts[0]] = it }
-            }
+            if (parts.size == 2) parts[1].toIntOrNull()?.let { skillLevels[parts[0]] = it }
         }
         val equippedSkills = mutableMapOf<Int, String>()
         equippedSkillsJson.split(";").forEach { token ->
             val parts = token.split(":")
-            if (parts.size == 2) {
-                parts[0].toIntOrNull()?.let { equippedSkills[it] = parts[1] }
-            }
+            if (parts.size == 2) parts[0].toIntOrNull()?.let { equippedSkills[it] = parts[1] }
         }
         val ownedEquipment = ownedEquipmentJson.split(";").mapNotNull { token ->
             val parts = token.split(":")
-            if (parts.size == 2) {
-                parts[1].toIntOrNull()?.let { OwnedEquipment(parts[0], it) }
-            } else null
+            if (parts.size == 2) parts[1].toIntOrNull()?.let { OwnedEquipment(parts[0], it) } else null
         }
         val cleared = clearedStagesCsv.split(",").mapNotNull { it.toIntOrNull() }.toSet()
         val bestTimes = mutableMapOf<Int, Int>()
@@ -135,6 +136,8 @@ class GameRepository(private val dao: PlayerSaveDao) {
                 if (k != null && v != null) bestTimes[k] = v
             }
         }
+        val unlockedSps = unlockedSavePointsCsv.split(",").filter { it.isNotBlank() }.toSet().ifEmpty { setOf("sp_start") }
+        val defeatedTrigs = defeatedTriggersCsv.split(",").filter { it.isNotBlank() }.toSet()
         return PlayerProgress(
             level = level,
             xp = xp,
@@ -148,7 +151,10 @@ class GameRepository(private val dao: PlayerSaveDao) {
             equippedArmorId = equippedArmorId,
             equippedRelicId = equippedRelicId,
             clearedStages = cleared,
-            bestTimesSec = bestTimes
+            bestTimesSec = bestTimes,
+            lastSavePointId = lastSavePointId.ifBlank { "sp_start" },
+            unlockedSavePoints = unlockedSps,
+            defeatedTriggers = defeatedTrigs
         )
     }
 }

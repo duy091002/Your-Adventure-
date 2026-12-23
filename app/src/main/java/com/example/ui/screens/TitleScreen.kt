@@ -180,7 +180,7 @@ fun TitleScreen(
                 )
 
                 Text(
-                    text = "Chế ngự Lôi Kiếm, vượt ải quái vật & đánh bại 3 Đại Boss với kỹ năng nhánh và lò rèn thần binh.",
+                    text = "Khám phá thế giới mở rộng lớn, đánh quái cày cấp, kích hoạt Tinh Anh & 3 Đại Boss ẩn, mở Điểm Lưu và rèn thần binh.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MistGray
                 )
@@ -201,7 +201,7 @@ fun TitleScreen(
                     Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "CHIẾN ĐẤU NGAY",
+                        text = "VÀO THẾ GIỚI MỞ",
                         style = MaterialTheme.typography.labelLarge,
                         fontSize = 15.sp
                     )

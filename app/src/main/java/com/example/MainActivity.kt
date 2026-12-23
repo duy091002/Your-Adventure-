@@ -6,7 +6,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -57,7 +56,7 @@ class MainActivity : ComponentActivity() {
                             GameScreen.TITLE -> TitleScreen(
                                 progress = progress,
                                 stats = stats,
-                                onPlayClick = { vm.startBattle(vm.selectedStageId.value) },
+                                onPlayClick = { vm.enterOpenWorld() },
                                 onStagesClick = { vm.navigateTo(GameScreen.STAGE_SELECT) },
                                 onSkillTreeClick = { vm.navigateTo(GameScreen.SKILL_TREE) },
                                 onBlacksmithClick = { vm.navigateTo(GameScreen.BLACKSMITH) }
@@ -65,17 +64,17 @@ class MainActivity : ComponentActivity() {
                             GameScreen.STAGE_SELECT -> StageSelectScreen(
                                 progress = progress,
                                 onBack = { vm.navigateTo(GameScreen.TITLE) },
-                                onSelectStage = { stageId -> vm.startBattle(stageId) }
+                                onTeleportSavePoint = { spId -> vm.enterOpenWorld(spId) }
                             )
                             GameScreen.SKILL_TREE -> SkillTreeScreen(
                                 progress = progress,
-                                onBack = { vm.navigateTo(GameScreen.TITLE) },
+                                onBack = { vm.returnFromSubmenu() },
                                 onUpgrade = { vm.upgradeSkill(it) },
                                 onEquip = { vm.equipActiveSkill(it) }
                             )
                             GameScreen.BLACKSMITH -> BlacksmithScreen(
                                 progress = progress,
-                                onBack = { vm.navigateTo(GameScreen.TITLE) },
+                                onBack = { vm.returnFromSubmenu() },
                                 onCraft = { vm.craftItem(it) },
                                 onEnhance = { vm.enhanceItem(it) },
                                 onEquip = { vm.equipItem(it) }
@@ -86,8 +85,8 @@ class MainActivity : ComponentActivity() {
                                 progress = progress,
                                 isPaused = isPaused,
                                 onExitToHome = { vm.navigateTo(GameScreen.TITLE) },
-                                onRetryStage = { vm.startBattle(snapshot.stageId) },
-                                onNextStage = { nextId -> vm.startBattle(nextId) }
+                                onOpenWorldMap = { vm.navigateTo(GameScreen.STAGE_SELECT) },
+                                onOpenSubmenu = { target -> vm.openSubmenuFromBattle(target) }
                             )
                         }
                     }

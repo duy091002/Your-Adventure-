@@ -11,12 +11,11 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
+import kotlin.random.Random
 
 /**
- * AI Boss đa phase với các đòn đánh báo trước rõ ràng (telegraph):
- * - Phase 1: Bắn cầu năng lượng + Vòng nổ mặt đất.
- * - Phase 2 (<65% HP): Tốc độ nhanh hơn, đòn hình quạt + Vòng sóng nhẫn (Ring).
- * - Phase 3 (<32% HP): Cuồng nộ, Mưa thiên thạch / Tia năng lượng liên hoàn.
+ * AI Boss & Elite đa phase với đòn đánh báo trước rõ ràng (telegraph),
+ * hoạt động gọn trong lãnh địa xung quanh vị trí spawn (homeX, homeY) trên thế giới mở.
  */
 class BossAI {
 
@@ -55,24 +54,26 @@ class BossAI {
         val dist = hypot(dx, dy).coerceAtLeast(1f)
         boss.facingX = if (dx >= 0f) 1f else -1f
 
-        // Di chuyển giữ khoảng cách chiến thuật
-        val preferredRange = if (boss.phase == 3) 200f else 255f
-        val speedMult = 1f + (boss.phase - 1) * 0.22f
+        val preferredRange = if (boss.phase == 3) 190f else 245f
+        val speedMult = 1f + (boss.phase - 1) * 0.2f
         if (dist > preferredRange + 24f) {
             boss.x += (dx / dist) * boss.moveSpeed * speedMult * dt
             boss.y += (dy / dist) * boss.moveSpeed * speedMult * dt
-        } else if (dist < preferredRange - 60f) {
-            boss.x -= (dx / dist) * boss.moveSpeed * 0.5f * dt
-            boss.y -= (dy / dist) * boss.moveSpeed * 0.5f * dt
+        } else if (dist < preferredRange - 55f) {
+            boss.x -= (dx / dist) * boss.moveSpeed * 0.45f * dt
+            boss.y -= (dy / dist) * boss.moveSpeed * 0.45f * dt
         } else {
-            // Di chuyển vòng quanh nhẹ
             val strafeSign = if ((boss.patternIndex % 2) == 0) 1f else -1f
             boss.x += (-dy / dist) * boss.moveSpeed * 0.45f * strafeSign * dt
             boss.y += (dx / dist) * boss.moveSpeed * 0.45f * strafeSign * dt
         }
 
-        boss.x = boss.x.coerceIn(130f, worldWidth - 130f)
-        boss.y = boss.y.coerceIn(140f, worldHeight - 115f)
+        // Keep boss tethered inside a wide territory around its shrine
+        boss.x = boss.x.coerceIn((boss.homeX - 420f).coerceAtLeast(90f), (boss.homeX + 420f).coerceAtMost(worldWidth - 90f))
+        boss.y = boss.y.coerceIn((boss.homeY - 360f).coerceAtLeast(90f), (boss.homeY + 360f).coerceAtMost(worldHeight - 90f))
+
+        // Only attack if player is within engagement range
+        if (dist > 640f) return
 
         boss.attackCooldown -= dt
         if (boss.attackCooldown > 0f) return
@@ -84,17 +85,16 @@ class BossAI {
 
         when (pattern) {
             0 -> {
-                // Quạt cầu năng lượng
                 val count = when (boss.phase) {
                     1 -> 3
                     2 -> 5
                     else -> 7
                 }
-                val spread = 0.24f
+                val spread = 0.23f
                 val startOffset = -((count - 1) / 2f) * spread
                 for (i in 0 until count) {
                     val a = baseAngle + startOffset + i * spread
-                    val projSpeed = 275f + boss.phase * 35f
+                    val projSpeed = 275f + boss.phase * 32f
                     onSpawnProjectile(
                         boss.x + cos(a) * 34f,
                         boss.y + sin(a) * 34f,
@@ -102,39 +102,37 @@ class BossAI {
                         sin(a) * projSpeed,
                         14f,
                         boss.damage * 0.78f,
-                        3.2f,
+                        2.8f,
                         auraColor
                     )
                 }
-                boss.attackCooldown = (2.1f - (boss.phase - 1) * 0.35f).coerceAtLeast(1.1f)
+                boss.attackCooldown = (2.1f - (boss.phase - 1) * 0.3f).coerceAtLeast(1.1f)
             }
 
             1 -> {
-                // Vòng nổ báo trước dưới chân người chơi (Circle telegraph)
                 val strikes = if (boss.phase == 3) 3 else boss.phase
                 for (i in 0 until strikes) {
-                    val ox = if (i == 0) 0f else (kotlin.random.Random.nextFloat() - 0.5f) * 200f
-                    val oy = if (i == 0) 0f else (kotlin.random.Random.nextFloat() - 0.5f) * 140f
+                    val ox = if (i == 0) 0f else (Random.nextFloat() - 0.5f) * 200f
+                    val oy = if (i == 0) 0f else (Random.nextFloat() - 0.5f) * 140f
                     onSpawnTelegraph(
                         TelegraphZone(
                             id = nextTelegraphId++,
                             shape = TelegraphShape.CIRCLE,
-                            x = (player.x + ox).coerceIn(130f, worldWidth - 130f),
-                            y = (player.y + oy).coerceIn(140f, worldHeight - 120f),
+                            x = (player.x + ox).coerceIn(90f, worldWidth - 90f),
+                            y = (player.y + oy).coerceIn(90f, worldHeight - 90f),
                             radius = 78f + boss.phase * 10f,
-                            duration = 1.15f - boss.phase * 0.12f,
+                            duration = 1.15f - boss.phase * 0.1f,
                             damage = boss.damage * 1.15f,
                             color = CrimsonHp
                         )
                     )
                 }
-                boss.attackCooldown = 2.4f - boss.phase * 0.25f
+                boss.attackCooldown = 2.4f - boss.phase * 0.22f
             }
 
             2 -> {
-                // Tia chém thẳng báo trước (Line telegraph)
-                val endX = (boss.x + cos(baseAngle) * 440f).coerceIn(90f, worldWidth - 90f)
-                val endY = (boss.y + sin(baseAngle) * 440f).coerceIn(100f, worldHeight - 90f)
+                val endX = (boss.x + cos(baseAngle) * 420f).coerceIn(80f, worldWidth - 80f)
+                val endY = (boss.y + sin(baseAngle) * 420f).coerceIn(80f, worldHeight - 80f)
                 onSpawnTelegraph(
                     TelegraphZone(
                         id = nextTelegraphId++,
@@ -153,7 +151,6 @@ class BossAI {
             }
 
             else -> {
-                // Vòng sóng năng lượng mở rộng hoặc xoắn ốc (Ring + Orbs)
                 if (boss.phase >= 2) {
                     onSpawnTelegraph(
                         TelegraphZone(
@@ -179,11 +176,11 @@ class BossAI {
                         sin(a) * (215f + boss.phase * 25f),
                         12f,
                         boss.damage * 0.65f,
-                        3.8f,
+                        3.4f,
                         if (i % 2 == 0) auraColor else EmberGold
                     )
                 }
-                boss.attackCooldown = 2.6f - boss.phase * 0.3f
+                boss.attackCooldown = 2.6f - boss.phase * 0.28f
             }
         }
     }

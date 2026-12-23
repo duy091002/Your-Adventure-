@@ -1,8 +1,10 @@
 package com.example.engine
 
 import androidx.compose.ui.graphics.Color
+import com.example.data.AmbushTriggerDef
 import com.example.data.BossTheme
 import com.example.data.MaterialType
+import com.example.data.SavePointDef
 
 enum class EnemyKind {
     IMP,
@@ -12,11 +14,8 @@ enum class EnemyKind {
 }
 
 enum class GamePhase {
-    WAVE_MINIONS,
-    WAVE_MINIBOSS,
-    BOSS_INTRO,
+    EXPLORING,
     BOSS_FIGHT,
-    VICTORY,
     DEFEAT
 }
 
@@ -35,8 +34,8 @@ data class Vec2(val x: Float = 0f, val y: Float = 0f) {
 }
 
 data class PlayerState(
-    val x: Float = 280f,
-    val y: Float = 360f,
+    val x: Float = 420f,
+    val y: Float = 1680f,
     val facingX: Float = 1f,
     val facingY: Float = 0f,
     val radius: Float = 24f,
@@ -66,6 +65,13 @@ data class EnemyEntity(
     val name: String,
     var x: Float,
     var y: Float,
+    val homeX: Float = x,
+    val homeY: Float = y,
+    val campId: String? = null,
+    val triggerId: String? = null,
+    val isElite: Boolean = false,
+    val xpReward: Int = 25,
+    val goldReward: Int = 18,
     var facingX: Float = -1f,
     var radius: Float,
     var hp: Float,
@@ -77,8 +83,7 @@ data class EnemyEntity(
     var animTime: Float = 0f,
     var hitFlashTimer: Float = 0f,
     var stunTimer: Float = 0f,
-    var phase: Int = 1, // Boss phase 1..3
-    var aiStateTimer: Float = 0f,
+    var phase: Int = 1,
     var patternIndex: Int = 0
 )
 
@@ -156,37 +161,52 @@ data class GhostAfterimage(
     var alpha: Float
 )
 
-data class BattleRewardSummary(
-    val stageId: Int,
-    val elapsedSec: Int,
-    val goldEarned: Int,
-    val xpEarned: Int,
-    val leveledUp: Boolean,
-    val newLevel: Int,
-    val materialsEarned: Map<MaterialType, Int>
+data class TriggerRuntimeState(
+    val def: AmbushTriggerDef,
+    val isActive: Boolean,
+    val respawnCooldown: Float
+)
+
+data class KillRewardEvent(
+    val xpGained: Int,
+    val goldGained: Int,
+    val materials: Map<MaterialType, Int>,
+    val triggerIdCompleted: String? = null,
+    val bannerText: String? = null
 )
 
 data class WorldRenderSnapshot(
     val worldWidth: Float,
     val worldHeight: Float,
-    val stageId: Int,
+    val cameraX: Float,
+    val cameraY: Float,
+    val regionName: String,
+    val regionSubtitle: String,
     val theme: BossTheme,
     val phase: GamePhase,
-    val waveBannerText: String,
-    val waveNumber: Int,
+    val alertBannerText: String,
     val elapsedSec: Float,
     val shakeIntensity: Float,
     val player: PlayerState,
+    val playerLevel: Int,
+    val playerXp: Int,
+    val playerXpToNext: Int,
+    val playerGold: Int,
     val enemies: List<EnemyEntity>,
+    val focusedBoss: EnemyEntity?,
+    val savePoints: List<SavePointDef>,
+    val unlockedSavePoints: Set<String>,
+    val activeSavePointId: String,
+    val nearbySavePoint: SavePointDef?,
+    val triggers: List<TriggerRuntimeState>,
     val projectiles: List<ProjectileEntity>,
     val telegraphs: List<TelegraphZone>,
     val slashes: List<SlashArc>,
     val particles: List<ParticleEntity>,
     val damageNumbers: List<DamageNumber>,
     val afterimages: List<GhostAfterimage>,
-    val skillCooldowns: Map<Int, Float>, // slot 0..3 -> remaining seconds
+    val skillCooldowns: Map<Int, Float>,
     val skillMaxCooldowns: Map<Int, Float>,
     val activeSkillNames: Map<Int, String>,
-    val reward: BattleRewardSummary? = null,
     val renderTick: Long = 0L
 )

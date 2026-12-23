@@ -9,7 +9,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,18 +17,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.BookmarkAdded
 import androidx.compose.material.icons.filled.DoubleArrow
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -44,7 +46,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.data.GameCatalog
 import com.example.data.PlayerProgress
 import com.example.engine.GamePhase
 import com.example.engine.WorldRenderSnapshot
@@ -58,10 +59,10 @@ import com.example.ui.theme.IceWhite
 import com.example.ui.theme.JadeEnergy
 import com.example.ui.theme.MistGray
 import com.example.ui.theme.MysticViolet
-import com.example.ui.theme.PanelBorder
 import com.example.ui.theme.PanelSlate
 import com.example.ui.theme.StormCyan
 import com.example.ui.theme.VoidNight
+import com.example.viewmodel.GameScreen
 import com.example.viewmodel.GameViewModel
 
 @Composable
@@ -71,18 +72,17 @@ fun BattleScreen(
     progress: PlayerProgress,
     isPaused: Boolean,
     onExitToHome: () -> Unit,
-    onRetryStage: () -> Unit,
-    onNextStage: (Int) -> Unit
+    onOpenWorldMap: () -> Unit,
+    onOpenSubmenu: (GameScreen) -> Unit
 ) {
     BackHandler {
-        if (snapshot.phase == GamePhase.VICTORY || snapshot.phase == GamePhase.DEFEAT) {
+        if (snapshot.phase == GamePhase.DEFEAT) {
             onExitToHome()
         } else {
             viewModel.togglePause()
         }
     }
 
-    // Real-time game loop driven by Compose frame clock
     LaunchedEffect(isPaused) {
         if (isPaused) return@LaunchedEffect
         var lastTime = withFrameNanos { it }
@@ -95,10 +95,10 @@ fun BattleScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize().background(VoidNight)) {
-        // 1. Live Arena & Crisp Pixel-Art Canvas
+        // 1. Live Scrollable Open World Canvas (3600 x 2160)
         GameCanvas(snapshot = snapshot, modifier = Modifier.fillMaxSize())
 
-        // 2. HUD + Multi-Touch Controls inside safe drawing bounds
+        // 2. HUD + Ergonomic Controls inside Safe Drawing Area
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -106,14 +106,16 @@ fun BattleScreen(
         ) {
             CombatHud(
                 snapshot = snapshot,
-                playerLevel = progress.level,
+                skillPoints = progress.skillPoints,
+                onSkillTreeClick = { onOpenSubmenu(GameScreen.SKILL_TREE) },
+                onBlacksmithClick = { onOpenSubmenu(GameScreen.BLACKSMITH) },
                 onPauseClick = { viewModel.togglePause() },
                 modifier = Modifier.align(Alignment.TopCenter)
             )
 
-            // Wave / Boss Phase Alert Banner
+            // Region / Ambush / Level-up Banner
             AnimatedVisibility(
-                visible = snapshot.waveBannerText.isNotEmpty() && !isPaused,
+                visible = snapshot.alertBannerText.isNotEmpty() && !isPaused,
                 enter = fadeIn(),
                 exit = fadeOut(),
                 modifier = Modifier
@@ -123,37 +125,62 @@ fun BattleScreen(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(VoidNight.copy(alpha = 0.85f))
+                        .background(VoidNight.copy(alpha = 0.86f))
                         .border(1.5.dp, EmberGold, RoundedCornerShape(8.dp))
-                        .padding(horizontal = 20.dp, vertical = 6.dp)
+                        .padding(horizontal = 18.dp, vertical = 6.dp)
                 ) {
                     Text(
-                        text = snapshot.waveBannerText,
+                        text = snapshot.alertBannerText,
                         style = MaterialTheme.typography.headlineMedium,
                         color = EmberGold,
-                        fontSize = 15.sp
+                        fontSize = 14.sp
                     )
                 }
             }
 
-            // Bottom-Left: Virtual Joystick (like Wild Rift)
+            // Contextual Save Point button (appears cleanly above bottom-center when standing near a shrine)
+            AnimatedVisibility(
+                visible = snapshot.nearbySavePoint != null && snapshot.phase != GamePhase.DEFEAT && !isPaused,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 26.dp)
+            ) {
+                Button(
+                    onClick = { viewModel.saveAtNearbyCheckpoint() },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = JadeEnergy, contentColor = VoidNight),
+                    modifier = Modifier.height(48.dp).testTag("btn_save_point")
+                ) {
+                    Icon(Icons.Filled.BookmarkAdded, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "LƯU & HỒI (${snapshot.nearbySavePoint?.name ?: ""})",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+
+            // Bottom-Left: Ergonomic Virtual Joystick
             VirtualJoystick(
                 onMoveChanged = { viewModel.setMoveInput(it) },
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = 24.dp, bottom = 18.dp),
-                size = 132.dp
+                    .padding(start = 24.dp, bottom = 20.dp),
+                size = 128.dp
             )
 
-            // Bottom-Right: Wild Rift–style Skill Arc Cluster
+            // Bottom-Right: Mathematically spaced Wild Rift–style Radial Skill Arc (zero overlap!)
+            // Every button center distance guarantees 10–28dp clean visual gap.
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 22.dp, bottom = 16.dp)
-                    .width(236.dp)
-                    .height(176.dp)
+                    .padding(end = 18.dp, bottom = 14.dp)
+                    .size(width = 244.dp, height = 180.dp)
             ) {
-                // Big Basic Attack button (bottom-right anchor)
+                // ĐÁNH (Basic Attack) — anchor bottom-right, 78dp, center (-42, -42)
                 ActionSkillButton(
                     icon = Icons.Filled.Whatshot,
                     label = "ĐÁNH",
@@ -164,26 +191,12 @@ fun BattleScreen(
                     size = 78.dp,
                     testTag = "btn_basic_attack",
                     onCast = { viewModel.onBasicAttack() },
-                    modifier = Modifier.align(Alignment.BottomEnd)
-                )
-
-                // Dash / Dodge button
-                ActionSkillButton(
-                    icon = Icons.Filled.DoubleArrow,
-                    label = "NÉ",
-                    accentColor = IceWhite,
-                    cooldownRemaining = snapshot.player.dashCooldown,
-                    cooldownMax = 1.65f,
-                    enabled = true,
-                    size = 54.dp,
-                    testTag = "btn_dash",
-                    onCast = { viewModel.onDash() },
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .offset(x = (-92).dp, y = (-6).dp)
+                        .offset(x = (-3).dp, y = (-3).dp)
                 )
 
-                // Skill 1 (Offense)
+                // S1 — inner left arc, 54dp, center (-136, -50) -> 28dp clear gap from ĐÁNH
                 ActionSkillButton(
                     icon = Icons.Filled.FlashOn,
                     label = "S1",
@@ -191,15 +204,15 @@ fun BattleScreen(
                     cooldownRemaining = snapshot.skillCooldowns[0] ?: 0f,
                     cooldownMax = snapshot.skillMaxCooldowns[0] ?: 3.2f,
                     enabled = snapshot.player.energy >= 18f,
-                    size = 58.dp,
+                    size = 54.dp,
                     testTag = "btn_skill_1",
                     onCast = { viewModel.onCastSkill(0) },
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .offset(x = (-90).dp, y = (-70).dp)
+                        .offset(x = (-109).dp, y = (-23).dp)
                 )
 
-                // Skill 2 (Shield / Defense)
+                // S2 — inner diagonal arc, 54dp, center (-106, -114) -> 30dp from ĐÁNH, 17dp from S1
                 ActionSkillButton(
                     icon = Icons.Filled.Shield,
                     label = "S2",
@@ -207,15 +220,15 @@ fun BattleScreen(
                     cooldownRemaining = snapshot.skillCooldowns[1] ?: 0f,
                     cooldownMax = snapshot.skillMaxCooldowns[1] ?: 6.5f,
                     enabled = snapshot.player.energy >= 20f,
-                    size = 56.dp,
+                    size = 54.dp,
                     testTag = "btn_skill_2",
                     onCast = { viewModel.onCastSkill(1) },
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .offset(x = (-44).dp, y = (-114).dp)
+                        .offset(x = (-79).dp, y = (-87).dp)
                 )
 
-                // Skill 3 (Thunder Step / Support)
+                // S3 — inner top arc, 54dp, center (-46, -136) -> 28dp from ĐÁNH, 10dp from S2
                 ActionSkillButton(
                     icon = Icons.Filled.Bolt,
                     label = "S3",
@@ -228,10 +241,10 @@ fun BattleScreen(
                     onCast = { viewModel.onCastSkill(2) },
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .offset(x = (-160).dp, y = (-26).dp)
+                        .offset(x = (-19).dp, y = (-109).dp)
                 )
 
-                // Ultimate Skill
+                // ULT — prominent outer upper-left arc, 60dp, center (-174, -124)
                 ActionSkillButton(
                     icon = Icons.Filled.AutoAwesome,
                     label = "ULT",
@@ -239,110 +252,81 @@ fun BattleScreen(
                     cooldownRemaining = snapshot.skillCooldowns[3] ?: 0f,
                     cooldownMax = snapshot.skillMaxCooldowns[3] ?: 10.5f,
                     enabled = snapshot.player.energy >= 40f,
-                    size = 64.dp,
+                    size = 60.dp,
                     testTag = "btn_skill_ult",
                     isUltimate = true,
                     onCast = { viewModel.onCastSkill(3) },
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(x = (-2).dp, y = (-2).dp)
+                        .align(Alignment.BottomEnd)
+                        .offset(x = (-144).dp, y = (-94).dp)
+                )
+
+                // NÉ (Dash) — outer bottom-left, 50dp, center (-208, -42) -> 20dp from S1
+                ActionSkillButton(
+                    icon = Icons.Filled.DoubleArrow,
+                    label = "NÉ",
+                    accentColor = IceWhite,
+                    cooldownRemaining = snapshot.player.dashCooldown,
+                    cooldownMax = 1.45f,
+                    enabled = true,
+                    size = 50.dp,
+                    testTag = "btn_dash",
+                    onCast = { viewModel.onDash() },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .offset(x = (-183).dp, y = (-17).dp)
                 )
             }
         }
 
-        // 3. Pause Overlay
+        // 3. Pause Menu Overlay
         if (isPaused) {
             OverlayModal(title = "TẠM DỪNG", accent = StormCyan) {
                 Button(
                     onClick = { viewModel.setPaused(false) },
                     colors = ButtonDefaults.buttonColors(containerColor = StormCyan, contentColor = VoidNight),
                     modifier = Modifier.fillMaxWidth().height(48.dp)
-                ) {
-                    Text("TIẾP TỤC CHIẾN ĐẤU", style = MaterialTheme.typography.labelLarge)
-                }
+                ) { Text("TIẾP TỤC PHIÊU LƯU", style = MaterialTheme.typography.labelLarge) }
                 OutlinedButton(
-                    onClick = onRetryStage,
+                    onClick = onOpenWorldMap,
                     modifier = Modifier.fillMaxWidth().height(44.dp)
-                ) {
-                    Text("CHƠI LẠI MÀN NÀY", style = MaterialTheme.typography.labelLarge)
-                }
+                ) { Text("BẢN ĐỒ & DỊCH CHUYỂN", style = MaterialTheme.typography.labelLarge) }
                 OutlinedButton(
-                    onClick = onExitToHome,
+                    onClick = { onOpenSubmenu(GameScreen.SKILL_TREE) },
                     modifier = Modifier.fillMaxWidth().height(44.dp)
-                ) {
-                    Text("VỀ TRANG CHỦ", style = MaterialTheme.typography.labelLarge)
-                }
-            }
-        }
-
-        // 4. Victory Overlay
-        if (snapshot.phase == GamePhase.VICTORY) {
-            val reward = snapshot.reward
-            val hasNext = snapshot.stageId < GameCatalog.stages.size
-            OverlayModal(title = "CHIẾN THẮNG!", accent = EmberGold) {
-                if (reward != null) {
-                    Text(
-                        text = "Thời gian hạ Boss: ${reward.elapsedSec}s",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MistGray
-                    )
-                    Text(
-                        text = "+${reward.goldEarned} Vàng  •  +${reward.xpEarned} XP  •  +1 Điểm KN",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = JadeEnergy
-                    )
-                    if (reward.leveledUp) {
-                        Text(
-                            text = "THĂNG CẤP LV.${reward.newLevel}!",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = EmberGold
-                        )
-                    }
-                    val matLine = reward.materialsEarned.entries.joinToString(" • ") {
-                        "+${it.value} ${it.key.shortName}"
-                    }
-                    Text(text = matLine, style = MaterialTheme.typography.labelSmall, color = StormCyan, fontSize = 9.sp)
-                }
-                Spacer(Modifier.height(6.dp))
-                if (hasNext) {
-                    Button(
-                        onClick = { onNextStage(snapshot.stageId + 1) },
-                        colors = ButtonDefaults.buttonColors(containerColor = EmberGold, contentColor = VoidNight),
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
-                    ) {
-                        Text("MÀN TIẾP THEO", style = MaterialTheme.typography.labelLarge)
-                    }
-                }
+                ) { Text("CÂY KỸ NĂNG", style = MaterialTheme.typography.labelLarge) }
+                OutlinedButton(
+                    onClick = { onOpenSubmenu(GameScreen.BLACKSMITH) },
+                    modifier = Modifier.fillMaxWidth().height(44.dp)
+                ) { Text("LÒ RÈN THỢ RÈN", style = MaterialTheme.typography.labelLarge) }
                 OutlinedButton(
                     onClick = onExitToHome,
                     modifier = Modifier.fillMaxWidth().height(44.dp)
-                ) {
-                    Text("TRANG CHỦ / NÂNG CẤP", style = MaterialTheme.typography.labelLarge)
-                }
+                ) { Text("VỀ TRANG CHỦ", style = MaterialTheme.typography.labelLarge) }
             }
         }
 
-        // 5. Defeat Overlay
+        // 4. Defeat Overlay (Respawn right at last Save Point!)
         if (snapshot.phase == GamePhase.DEFEAT) {
-            OverlayModal(title = "THẤT BẠI", accent = CrimsonHp) {
+            OverlayModal(title = "ĐÃ NGÃ GỤC", accent = CrimsonHp) {
                 Text(
-                    text = "Hãy ghé Cây Kỹ Năng hoặc Lò Rèn để cường hóa trước khi thử lại!",
+                    text = "Bạn sẽ hồi sinh đầy máu tại điểm lưu gần nhất (${snapshot.savePoints.find { it.id == snapshot.activeSavePointId }?.name ?: "Trại Khởi Đầu"}).",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MistGray
                 )
                 Button(
-                    onClick = onRetryStage,
-                    colors = ButtonDefaults.buttonColors(containerColor = StormCyan, contentColor = VoidNight),
-                    modifier = Modifier.fillMaxWidth().height(48.dp)
-                ) {
-                    Text("CHƠI LẠI", style = MaterialTheme.typography.labelLarge)
-                }
+                    onClick = { viewModel.respawnAtSavePoint() },
+                    colors = ButtonDefaults.buttonColors(containerColor = JadeEnergy, contentColor = VoidNight),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("btn_respawn_save")
+                ) { Text("HỒI SINH TẠI ĐIỂM LƯU", style = MaterialTheme.typography.labelLarge) }
+                OutlinedButton(
+                    onClick = { onOpenSubmenu(GameScreen.SKILL_TREE) },
+                    modifier = Modifier.fillMaxWidth().height(44.dp)
+                ) { Text("NÂNG CẤP KỸ NĂNG", style = MaterialTheme.typography.labelLarge) }
                 OutlinedButton(
                     onClick = onExitToHome,
                     modifier = Modifier.fillMaxWidth().height(44.dp)
-                ) {
-                    Text("VỀ TRANG CHỦ", style = MaterialTheme.typography.labelLarge)
-                }
+                ) { Text("VỀ TRANG CHỦ", style = MaterialTheme.typography.labelLarge) }
             }
         }
     }
@@ -355,9 +339,7 @@ private fun OverlayModal(
     content: @Composable () -> Unit
 ) {
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.65f)),
+        modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.65f)),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -366,16 +348,11 @@ private fun OverlayModal(
                 .clip(RoundedCornerShape(16.dp))
                 .background(PanelSlate)
                 .border(2.dp, accent, RoundedCornerShape(16.dp))
-                .padding(20.dp),
+                .padding(18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineLarge,
-                color = accent,
-                fontWeight = FontWeight.Bold
-            )
+            Text(text = title, style = MaterialTheme.typography.headlineLarge, color = accent, fontWeight = FontWeight.Bold)
             content()
         }
     }

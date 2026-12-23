@@ -4,7 +4,7 @@ import kotlin.math.hypot
 
 /**
  * Điều khiển nhân vật chính (tương đương PlayerController):
- * di chuyển từ joystick ảo, lướt né đòn (dash i-frames), tự động chọn mục tiêu gần nhất.
+ * di chuyển từ joystick ảo trên map thế giới mở rộng lớn, dash i-frames, auto-aim mục tiêu gần nhất.
  */
 class PlayerController {
 
@@ -16,15 +16,15 @@ class PlayerController {
         worldWidth: Float,
         worldHeight: Float
     ): PlayerState {
-        val marginX = 96f
-        val marginTop = 108f
-        val marginBottom = 86f
+        val marginX = 64f
+        val marginTop = 76f
+        val marginBottom = 64f
 
         var nx = player.x
         var ny = player.y
         var fx = player.facingX
         var fy = player.facingY
-        var dashTimer = (player.dashTimer - dt).coerceAtLeast(0f)
+        val dashTimer = (player.dashTimer - dt).coerceAtLeast(0f)
         val dashCd = (player.dashCooldown - dt).coerceAtLeast(0f)
         val invuln = (player.invulnTimer - dt).coerceAtLeast(0f)
         val hitFlash = (player.hitFlashTimer - dt).coerceAtLeast(0f)
@@ -37,7 +37,7 @@ class PlayerController {
         var moving = false
 
         if (dashTimer > 0f) {
-            val dashSpeed = moveSpeed * 2.9f
+            val dashSpeed = moveSpeed * 2.95f
             nx += player.dashDirX * dashSpeed * dt
             ny += player.dashDirY * dashSpeed * dt
             moving = true
@@ -60,7 +60,7 @@ class PlayerController {
             facingX = fx,
             facingY = fy,
             isMoving = moving,
-            animTime = player.animTime + dt * (if (moving) 7.5f else 3.2f),
+            animTime = player.animTime + dt * (if (moving) 8.0f else 3.2f),
             attackTimer = attackTimer,
             dashTimer = dashTimer,
             dashCooldown = dashCd,
@@ -83,12 +83,12 @@ class PlayerController {
             facingX = dir.x,
             facingY = dir.y,
             dashTimer = 0.22f,
-            dashCooldown = 1.65f,
+            dashCooldown = 1.45f,
             invulnTimer = 0.34f
         )
     }
 
-    fun findNearestEnemy(player: PlayerState, enemies: List<EnemyEntity>, maxRange: Float = 900f): EnemyEntity? {
+    fun findNearestEnemy(player: PlayerState, enemies: List<EnemyEntity>, maxRange: Float = 680f): EnemyEntity? {
         var best: EnemyEntity? = null
         var bestDist = maxRange
         for (enemy in enemies) {

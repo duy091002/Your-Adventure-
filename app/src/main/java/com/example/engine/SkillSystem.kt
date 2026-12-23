@@ -68,7 +68,8 @@ class SkillSystem {
         ) -> Unit,
         onSpawnZone: (
             name: String, x: Float, y: Float, radius: Float, color: Color,
-            life: Float, dotDamage: Float, slowSec: Float, rootSec: Float
+            life: Float, dotDamage: Float, slowSec: Float, rootSec: Float,
+            elements: Set<ElementType>
         ) -> Unit,
         onSpawnClones: (count: Int, durationSec: Float, damagePerHit: Float) -> Unit,
         onBurstParticles: (x: Float, y: Float, count: Int, color: Color, speed: Float) -> Unit,
@@ -116,7 +117,8 @@ class SkillSystem {
                 onSpawnZone(
                     "Lửa Cháy",
                     player.x + dir.x * 130f, player.y + dir.y * 130f,
-                    92f, c, 2.8f, stats.attack * 0.24f, 0f, 0f
+                    92f, c, 2.8f, stats.attack * 0.24f, 0f, 0f,
+                    setOf(ElementType.HOA)
                 )
                 onBurstParticles(player.x + dir.x * 48f, player.y + dir.y * 48f, 18, c, 240f)
                 onScreenShake(5f)
@@ -164,7 +166,10 @@ class SkillSystem {
                 val tx = player.x + dir.x * 135f
                 val ty = player.y + dir.y * 135f
                 onAreaDamage(tx, ty, 130f, stats.attack * power * 0.95f, 10f, c, 0.08f, ElementType.MOC, 1.8f, 1.2f, 0f)
-                onSpawnZone("Rừng Gai", tx, ty, 110f, c, 3.2f, stats.attack * 0.22f, 0.8f, 0.55f)
+                onSpawnZone(
+                    "Rừng Gai", tx, ty, 110f, c, 3.2f, stats.attack * 0.22f, 0.8f, 0.55f,
+                    setOf(ElementType.MOC)
+                )
                 listOf(-0.25f, 0f, 0.25f).forEach { off ->
                     val a = baseAngle + off
                     spawnProjectile(

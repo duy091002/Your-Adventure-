@@ -56,6 +56,7 @@ class GameEngine {
     private val activeSlashes = mutableListOf<SlashArc>()
     private val activeAfterimages = mutableListOf<GhostAfterimage>()
     private val activeElementZones = mutableListOf<ElementZone>()
+    private val activeSpellBursts = mutableListOf<ElementSpellBurst>()
     private val activeImpactRings = mutableListOf<ImpactRing>()
     private val activeLightningBolts = mutableListOf<LightningBolt>()
     private val activeFlashLines = mutableListOf<DiagonalFlashLine>()
@@ -129,6 +130,7 @@ class GameEngine {
         activeSlashes.clear()
         activeAfterimages.clear()
         activeElementZones.clear()
+        activeSpellBursts.clear()
         activeImpactRings.clear()
         activeLightningBolts.clear()
         activeFlashLines.clear()
@@ -355,6 +357,23 @@ class GameEngine {
         hitstopTimer = maxOf(hitstopTimer, duration)
     }
 
+    private fun spawnSpellBurst(
+        kind: ElementBurstKind,
+        x: Float, y: Float,
+        angleRad: Float,
+        radius: Float,
+        primaryColor: Color,
+        secondaryColor: Color = Color.White,
+        duration: Float = 0.62f
+    ) {
+        if (activeSpellBursts.size >= 24) {
+            activeSpellBursts.removeAt(0)
+        }
+        activeSpellBursts.add(
+            ElementSpellBurst(kind, x, y, angleRad, radius, primaryColor, secondaryColor, duration, duration, nextVfxSeed++)
+        )
+    }
+
     private fun spawnShadowClones(count: Int, durationSec: Float, damagePerHit: Float) {
         // Keep max 3 active clones for crisp performance & readability
         while (activeClones.size + count > 3) {
@@ -437,9 +456,9 @@ class GameEngine {
             onAreaDamage = { cx, cy, r, dmg, kb, color, heal, elem, rootSec, slowSec, blindSec ->
                 applyAreaDamage(cx, cy, r, dmg, kb, color, heal, elem, rootSec, slowSec, blindSec)
             },
-            onSpawnZone = { name, x, y, radius, color, life, dotDmg, slowSec, rootSec ->
+            onSpawnZone = { name, x, y, radius, color, life, dotDmg, slowSec, rootSec, elements ->
                 if (activeElementZones.size < 12) {
-                    activeElementZones.add(ElementZone(nextZoneId++, name, x, y, radius, color, life, life, dotDmg, 0.35f, slowSec, rootSec))
+                    activeElementZones.add(ElementZone(nextZoneId++, name, x, y, radius, color, life, life, dotDmg, 0.35f, slowSec, rootSec, elements))
                 }
             },
             onSpawnClones = { count, dur, dmg -> spawnShadowClones(count, dur, dmg) },
@@ -454,6 +473,7 @@ class GameEngine {
             val aimAngle = atan2(aim.y, aim.x)
             when (skillId) {
                 "elem_hoa" -> {
+                    spawnSpellBurst(ElementBurstKind.FIRE_JET, player.x + aim.x * 36f, player.y + aim.y * 36f, aimAngle, 155f, EmberOrange, EmberGold, 0.56f)
                     spawnGroundCrack(player.x + aim.x * 95f, player.y + aim.y * 95f, 105f, EmberOrange, 2.3f)
                     spawnFlashLine(player.x + aim.x * 90f, player.y + aim.y * 90f, aimAngle, 220f, EmberOrange, 0.22f)
                     triggerScreenFlash(EmberOrange, 0.30f)
@@ -461,12 +481,14 @@ class GameEngine {
                     spawnImpactRing(player.x + aim.x * 65f, player.y + aim.y * 65f, 138f, EmberOrange, 0.36f, true, false)
                 }
                 "elem_thuy" -> {
+                    spawnSpellBurst(ElementBurstKind.WATER_WAVE, player.x + aim.x * 86f, player.y + aim.y * 86f, aimAngle, 148f, StormCyan, IceWhite, 0.64f)
                     spawnFlashLine(player.x + aim.x * 95f, player.y + aim.y * 95f, aimAngle + 0.12f, 240f, StormCyan, 0.22f)
                     triggerScreenFlash(StormCyan, 0.28f)
                     triggerSpeedlines(0.54f)
                     spawnImpactRing(player.x + aim.x * 60f, player.y + aim.y * 60f, 132f, StormCyan, 0.36f, true, false)
                 }
                 "elem_kim" -> {
+                    spawnSpellBurst(ElementBurstKind.WIND_SWIRL, player.x + aim.x * 78f, player.y + aim.y * 78f, aimAngle, 146f, ElementType.KIM.color, IceWhite, 0.58f)
                     spawnFlashLine(player.x + aim.x * 110f, player.y + aim.y * 110f, aimAngle - 0.35f, 250f, IceWhite, 0.20f)
                     spawnFlashLine(player.x + aim.x * 110f, player.y + aim.y * 110f, aimAngle + 0.35f, 250f, StormCyan, 0.22f)
                     spawnLightning(player.x, player.y - 6f, player.x + aim.x * 260f, player.y + aim.y * 260f, StormCyan, 0.24f, 4.8f)
@@ -474,11 +496,14 @@ class GameEngine {
                     spawnImpactRing(player.x, player.y, 128f, accent, 0.34f, withSpikes = true)
                 }
                 "elem_moc" -> {
+                    spawnSpellBurst(ElementBurstKind.VINE_SNARE, player.x + aim.x * 135f, player.y + aim.y * 135f, aimAngle, 142f, ElementType.MOC.color, JadeEnergy, 0.68f)
                     spawnGroundCrack(player.x + aim.x * 105f, player.y + aim.y * 105f, 118f, JadeEnergy, 2.5f)
                     triggerScreenFlash(JadeEnergy, 0.24f)
                     spawnImpactRing(player.x + aim.x * 80f, player.y + aim.y * 80f, 138f, JadeEnergy, 0.36f, withSpikes = true)
                 }
                 "elem_tho" -> {
+                    spawnSpellBurst(ElementBurstKind.EARTH_SPIKES, player.x + aim.x * 105f, player.y + aim.y * 105f, aimAngle, 165f, ElementType.THO.color, EmberGold, 0.72f)
+                    spawnSpellBurst(ElementBurstKind.STONE_PILLAR, player.x + aim.x * 105f, player.y + aim.y * 105f, 0f, 145f, ElementType.THO.color, IceWhite, 0.60f)
                     spawnGroundCrack(player.x, player.y + 8f, 165f, EmberGold, 3.2f)
                     spawnImpactRing(player.x, player.y, 175f, EmberGold, 0.42f, true, false)
                     triggerHitstop(0.036f)
@@ -492,11 +517,13 @@ class GameEngine {
                     triggerSpeedlines(0.58f)
                 }
                 "tech_jade_guard" -> {
+                    spawnSpellBurst(ElementBurstKind.VINE_SNARE, player.x, player.y, 0f, 118f, JadeEnergy, IceWhite, 0.56f)
                     spawnGroundCrack(player.x, player.y + 8f, 92f, JadeEnergy, 1.8f)
                     spawnImpactRing(player.x, player.y, 135f, JadeEnergy, 0.38f, withSpikes = true)
                     triggerScreenFlash(JadeEnergy, 0.22f)
                 }
                 "tech_thunder_step" -> {
+                    spawnSpellBurst(ElementBurstKind.CRACKLING_ORB, player.x, player.y, 0f, 108f, StormCyan, EmberGold, 0.58f)
                     spawnLightning(player.x, player.y - 380f, player.x, player.y, StormCyan, 0.28f, 5.8f)
                     spawnLightning(player.x - aim.x * 180f, player.y - aim.y * 180f, player.x, player.y, IceWhite, 0.24f, 4.6f)
                     triggerSpeedlines(0.70f)
@@ -556,6 +583,7 @@ class GameEngine {
         if (hitstopTimer > 0f) {
             hitstopTimer = (hitstopTimer - dt).coerceAtLeast(0f)
             updateSlashes(dt * 0.35f)
+            updateSpellBursts(dt * 0.45f)
             updateImpactRings(dt * 0.5f)
             updateLightningBolts(dt * 0.6f)
             updateFlashLines(dt * 0.5f)
@@ -661,6 +689,7 @@ class GameEngine {
 
         updateClones(dt)
         updateElementZones(dt)
+        updateSpellBursts(dt)
         updateEnemies(dt)
         updateProjectiles(dt)
         updateTelegraphs(dt)
@@ -749,7 +778,7 @@ class GameEngine {
             enemy.marks.clear()
             enemy.chainElements.clear()
             enemy.chainTimer = 0f
-            triggerReactionEffect(enemy, rx3)
+            triggerReactionEffect(enemy, rx3, trio)
             return
         }
 
@@ -766,14 +795,14 @@ class GameEngine {
             enemy.chainElements.add(existing)
             enemy.chainElements.add(element)
             enemy.chainTimer = 5.5f
-            triggerReactionEffect(enemy, rx2)
+            triggerReactionEffect(enemy, rx2, setOf(existing, element))
         } else {
             if (enemy.marks.size >= 2) enemy.marks.removeAt(0)
             enemy.marks.add(element)
         }
     }
 
-    private fun triggerReactionEffect(enemy: EnemyEntity, rx: ElementalReaction) {
+    private fun triggerReactionEffect(enemy: EnemyEntity, rx: ElementalReaction, elements: Set<ElementType>) {
         val dmg = currentStats.attack * rx.damageMult
         enemy.hp = (enemy.hp - dmg).coerceAtLeast(0f)
         enemy.hitFlashTimer = 0.14f
@@ -805,10 +834,13 @@ class GameEngine {
                     color = rx.color, life = rx.zoneDuration, maxLife = rx.zoneDuration,
                     dotDamage = currentStats.attack * rx.zoneDotMult,
                     slowSec = if (rx.slowSec > 0f) 0.9f else 0f,
-                    rootSec = if (rx.rootSec > 0f) 0.5f else 0f
+                    rootSec = if (rx.rootSec > 0f) 0.5f else 0f,
+                    elements = elements
                 )
             )
         }
+
+        spawnReaction2DBursts(enemy, rx, elements)
 
         burstParticles(enemy.x, enemy.y, if (rx.isUltimate3) 38 else 18, rx.color, if (rx.isUltimate3) 320f else 225f)
         spawnImpactRing(enemy.x, enemy.y, if (rx.isUltimate3) 248f else 142f, if (rx.isUltimate3) rx.color else EmberGold, if (rx.isUltimate3) 0.58f else 0.38f, true, rx.isUltimate3)
@@ -841,6 +873,114 @@ class GameEngine {
         )
         if (rx.isUltimate3) {
             showBanner("HỢP KÍCH 3 HỆ: ${rx.name.uppercase()} (${rx.effectSummary})", 2.4f)
+        }
+    }
+
+    /**
+     * Phối hợp hoạt họa 2D đặc trưng cho toàn bộ 10 phản ứng 2 hệ & 10 phản ứng 3 hệ
+     */
+    private fun spawnReaction2DBursts(enemy: EnemyEntity, rx: ElementalReaction, elements: Set<ElementType>) {
+        val x = enemy.x; val y = enemy.y
+        val aimAngle = atan2(y - player.y, x - player.x)
+        val c = rx.color
+        when (rx.name) {
+            // 10 Phản ứng 2 hệ
+            "Phong Diệp" -> {
+                spawnSpellBurst(ElementBurstKind.VINE_SNARE, x, y, 0f, 138f, ElementType.MOC.color, ElementType.KIM.color, 0.72f)
+                spawnSpellBurst(ElementBurstKind.WIND_SWIRL, x, y, aimAngle, 148f, ElementType.KIM.color, IceWhite, 0.62f)
+            }
+            "Phong Hỏa" -> {
+                spawnSpellBurst(ElementBurstKind.TORNADO_CYCLONE, x, y, 0f, 142f, EmberOrange, EmberGold, 0.68f)
+                spawnSpellBurst(ElementBurstKind.FIRE_JET, x - 18f, y, aimAngle, 150f, EmberOrange, EmberGold, 0.58f)
+            }
+            "Bão Tố" -> {
+                spawnSpellBurst(ElementBurstKind.STORM_TEMPEST, x, y, aimAngle, 155f, StormCyan, IceWhite, 0.72f)
+            }
+            "Sa Bão" -> {
+                spawnSpellBurst(ElementBurstKind.TORNADO_CYCLONE, x, y, 0f, 148f, ElementType.THO.color, EmberGold, 0.70f)
+                spawnSpellBurst(ElementBurstKind.EARTH_SPIKES, x, y + 10f, 0f, 135f, ElementType.THO.color, c, 0.66f)
+            }
+            "Lốc Xoáy" -> {
+                spawnSpellBurst(ElementBurstKind.TORNADO_CYCLONE, x, y, 0f, 158f, ElementType.KIM.color, IceWhite, 0.70f)
+                spawnSpellBurst(ElementBurstKind.WIND_SWIRL, x, y, aimAngle, 165f, c, IceWhite, 0.58f)
+            }
+            "Hỏa Lan" -> {
+                spawnSpellBurst(ElementBurstKind.FIRE_JET, x, y, aimAngle, 148f, EmberOrange, EmberGold, 0.60f)
+                spawnSpellBurst(ElementBurstKind.VINE_SNARE, x, y, 0f, 136f, ElementType.MOC.color, EmberOrange, 0.70f)
+            }
+            "Rễ Lụt" -> {
+                spawnSpellBurst(ElementBurstKind.VINE_SNARE, x, y, 0f, 140f, ElementType.MOC.color, JadeEnergy, 0.74f)
+                spawnSpellBurst(ElementBurstKind.WATER_WAVE, x, y, aimAngle, 145f, StormCyan, IceWhite, 0.66f)
+            }
+            "Hơi Nước" -> {
+                spawnSpellBurst(ElementBurstKind.STEAM_BILLOW, x, y, 0f, 152f, IceWhite, StormCyan, 0.68f)
+                spawnSpellBurst(ElementBurstKind.WATER_WAVE, x, y, aimAngle, 135f, StormCyan, IceWhite, 0.56f)
+            }
+            "Bùn" -> {
+                spawnSpellBurst(ElementBurstKind.MUD_ERUPTION, x, y, 0f, 142f, ElementType.THO.color, StormCyan, 0.70f)
+            }
+            "Nham Thạch" -> {
+                spawnSpellBurst(ElementBurstKind.LAVA_PILLAR, x, y + 6f, 0f, 158f, EmberOrange, EmberGold, 0.76f)
+            }
+
+            // 10 Phản ứng 3 hệ (Đại hợp kích!)
+            "Hồng Thủy Lâm" -> {
+                spawnSpellBurst(ElementBurstKind.WATER_WAVE, x, y, aimAngle, 188f, StormCyan, IceWhite, 0.78f)
+                spawnSpellBurst(ElementBurstKind.VINE_SNARE, x, y, 0f, 182f, ElementType.MOC.color, StormCyan, 0.85f)
+                spawnSpellBurst(ElementBurstKind.TORNADO_CYCLONE, x, y, 0f, 172f, c, IceWhite, 0.74f)
+            }
+            "Hỏa Lâm Phong" -> {
+                spawnSpellBurst(ElementBurstKind.VINE_SNARE, x, y, 0f, 190f, ElementType.MOC.color, EmberOrange, 0.86f)
+                spawnSpellBurst(ElementBurstKind.TORNADO_CYCLONE, x, y, 0f, 188f, EmberOrange, EmberGold, 0.78f)
+                spawnSpellBurst(ElementBurstKind.FIRE_JET, x - 20f, y, aimAngle, 195f, EmberOrange, EmberGold, 0.72f)
+            }
+            "Sa Lâm Trận" -> {
+                spawnSpellBurst(ElementBurstKind.VINE_SNARE, x, y, 0f, 184f, ElementType.MOC.color, EmberGold, 0.84f)
+                spawnSpellBurst(ElementBurstKind.EARTH_SPIKES, x, y + 10f, 0f, 178f, ElementType.THO.color, EmberGold, 0.80f)
+                spawnSpellBurst(ElementBurstKind.CRACKLING_ORB, x, y, 0f, 156f, EmberGold, StormCyan, 0.80f)
+            }
+            "Lôi Bão" -> {
+                spawnSpellBurst(ElementBurstKind.STORM_TEMPEST, x, y, aimAngle, 198f, MysticViolet, StormCyan, 0.84f)
+                spawnSpellBurst(ElementBurstKind.CRACKLING_ORB, x, y, 0f, 176f, MysticViolet, IceWhite, 0.82f)
+                spawnSpellBurst(ElementBurstKind.LAVA_PILLAR, x, y + 8f, 0f, 168f, MysticViolet, EmberGold, 0.76f)
+            }
+            "Bão Bùn" -> {
+                spawnSpellBurst(ElementBurstKind.MUD_ERUPTION, x, y, 0f, 192f, ElementType.THO.color, StormCyan, 0.84f)
+                spawnSpellBurst(ElementBurstKind.TORNADO_CYCLONE, x, y, 0f, 188f, StormCyan, ElementType.THO.color, 0.80f)
+                spawnSpellBurst(ElementBurstKind.STONE_PILLAR, x, y + 10f, 0f, 175f, ElementType.THO.color, IceWhite, 0.76f)
+            }
+            "Tro Lửa" -> {
+                spawnSpellBurst(ElementBurstKind.LAVA_PILLAR, x, y + 8f, 0f, 195f, EmberOrange, EmberGold, 0.84f)
+                spawnSpellBurst(ElementBurstKind.STEAM_BILLOW, x, y, 0f, 186f, IceWhite, EmberOrange, 0.80f)
+                spawnSpellBurst(ElementBurstKind.WIND_SWIRL, x, y, aimAngle, 192f, EmberGold, IceWhite, 0.74f)
+            }
+            "Chưng Hơi Lâm" -> {
+                spawnSpellBurst(ElementBurstKind.STEAM_BILLOW, x, y, 0f, 195f, IceWhite, EmberGold, 0.84f)
+                spawnSpellBurst(ElementBurstKind.VINE_SNARE, x, y, 0f, 184f, ElementType.MOC.color, IceWhite, 0.82f)
+                spawnSpellBurst(ElementBurstKind.WATER_WAVE, x, y, aimAngle, 180f, StormCyan, IceWhite, 0.78f)
+            }
+            "Đầm Lầy" -> {
+                spawnSpellBurst(ElementBurstKind.MUD_ERUPTION, x, y, 0f, 190f, ElementType.THO.color, JadeEnergy, 0.84f)
+                spawnSpellBurst(ElementBurstKind.VINE_SNARE, x, y, 0f, 192f, ElementType.MOC.color, JadeEnergy, 0.88f)
+                spawnSpellBurst(ElementBurstKind.WATER_WAVE, x, y, aimAngle, 176f, StormCyan, JadeEnergy, 0.74f)
+            }
+            "Than Lâm" -> {
+                spawnSpellBurst(ElementBurstKind.LAVA_PILLAR, x, y + 10f, 0f, 198f, CrimsonHp, EmberGold, 0.86f)
+                spawnSpellBurst(ElementBurstKind.VINE_SNARE, x, y, 0f, 188f, ElementType.MOC.color, EmberOrange, 0.84f)
+                spawnSpellBurst(ElementBurstKind.FIRE_JET, x - 20f, y, aimAngle, 192f, EmberOrange, EmberGold, 0.72f)
+            }
+            "Suối Lửa" -> {
+                spawnSpellBurst(ElementBurstKind.LAVA_PILLAR, x, y + 8f, 0f, 198f, EmberOrange, EmberGold, 0.86f)
+                spawnSpellBurst(ElementBurstKind.WATER_WAVE, x, y, aimAngle, 188f, StormCyan, IceWhite, 0.78f)
+                spawnSpellBurst(ElementBurstKind.STEAM_BILLOW, x, y, 0f, 185f, IceWhite, EmberOrange, 0.82f)
+            }
+            else -> {
+                if (ElementType.HOA in elements) spawnSpellBurst(ElementBurstKind.FIRE_JET, x, y, aimAngle, 150f, EmberOrange, EmberGold, 0.62f)
+                if (ElementType.THUY in elements) spawnSpellBurst(ElementBurstKind.WATER_WAVE, x, y, aimAngle, 150f, StormCyan, IceWhite, 0.64f)
+                if (ElementType.KIM in elements) spawnSpellBurst(ElementBurstKind.WIND_SWIRL, x, y, aimAngle, 150f, ElementType.KIM.color, IceWhite, 0.60f)
+                if (ElementType.MOC in elements) spawnSpellBurst(ElementBurstKind.VINE_SNARE, x, y, 0f, 145f, ElementType.MOC.color, JadeEnergy, 0.68f)
+                if (ElementType.THO in elements) spawnSpellBurst(ElementBurstKind.EARTH_SPIKES, x, y, 0f, 155f, ElementType.THO.color, EmberGold, 0.70f)
+            }
         }
     }
 
@@ -1173,6 +1313,11 @@ class GameEngine {
         while (iter.hasNext()) { val c = iter.next(); c.life -= dt; if (c.life <= 0f) iter.remove() }
     }
 
+    private fun updateSpellBursts(dt: Float) {
+        val iter = activeSpellBursts.iterator()
+        while (iter.hasNext()) { val b = iter.next(); b.life -= dt; if (b.life <= 0f) iter.remove() }
+    }
+
     private fun updateParticles(dt: Float) {
         val iter = activeParticles.iterator()
         while (iter.hasNext()) {
@@ -1229,6 +1374,7 @@ class GameEngine {
             activeSavePointId = activeSavePointId, nearbySavePoint = findNearbySavePoint(),
             triggers = triggerStates,
             elementZones = activeElementZones.map { it.copy() },
+            spellBursts = activeSpellBursts.map { it.copy() },
             projectiles = activeProjectiles.toList(), telegraphs = activeTelegraphs.map { it.copy() },
             slashes = activeSlashes.map { it.copy() },
             impactRings = activeImpactRings.map { it.copy() },

@@ -125,7 +125,36 @@ data class ElementZone(
     val dotDamage: Float,
     var tickTimer: Float = 0.25f,
     val slowSec: Float = 0f,
-    val rootSec: Float = 0f
+    val rootSec: Float = 0f,
+    val elements: Set<ElementType> = emptySet()
+)
+
+enum class ElementBurstKind {
+    FIRE_JET,
+    WATER_WAVE,
+    WIND_SWIRL,
+    VINE_SNARE,
+    EARTH_SPIKES,
+    LAVA_PILLAR,
+    STONE_PILLAR,
+    CRACKLING_ORB,
+    STEAM_BILLOW,
+    MUD_ERUPTION,
+    TORNADO_CYCLONE,
+    STORM_TEMPEST
+}
+
+data class ElementSpellBurst(
+    val kind: ElementBurstKind,
+    val x: Float,
+    val y: Float,
+    val angleRad: Float,
+    val radius: Float,
+    val primaryColor: Color,
+    val secondaryColor: Color,
+    var life: Float,
+    val maxLife: Float,
+    val seed: Int
 )
 
 data class TelegraphZone(
@@ -265,6 +294,7 @@ data class WorldRenderSnapshot(
     val nearbySavePoint: SavePointDef?,
     val triggers: List<TriggerRuntimeState>,
     val elementZones: List<ElementZone>,
+    val spellBursts: List<ElementSpellBurst>,
     val projectiles: List<ProjectileEntity>,
     val telegraphs: List<TelegraphZone>,
     val slashes: List<SlashArc>,

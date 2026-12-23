@@ -237,15 +237,12 @@ fun GameCanvas(
                     }
                 }
 
-                // 4. Upgraded Swirling Anime Energy Spheres (Elemental Hazard Zones)
+                // 4. Hand-crafted 2D Multi-Element Animated Zones (all 5 elements + 20 combinations!)
                 snapshot.elementZones.forEach { z ->
-                    if (z.x < left - z.radius - 60f || z.x > left + viewW + z.radius + 60f ||
-                        z.y < top - z.radius - 60f || z.y > top + viewH + z.radius + 60f
+                    if (z.x < left - z.radius - 80f || z.x > left + viewW + z.radius + 80f ||
+                        z.y < top - z.radius - 80f || z.y > top + viewH + z.radius + 80f
                     ) return@forEach
-                    drawSwirlingEnergySphere(
-                        cx = z.x, cy = z.y, radius = z.radius, color = z.color,
-                        fade = (z.life / z.maxLife).coerceIn(0f, 1f), time = snapshot.elapsedSec + z.id * 0.7f
-                    )
+                    drawElementZone2D(z, snapshot.elapsedSec)
                 }
 
                 // 5. Boss Telegraphs
@@ -303,7 +300,9 @@ fun GameCanvas(
                         val sealColor = e.marks.lastOrNull()?.color ?: e.chainElements.lastOrNull()?.color ?: EmberGold
                         drawEnemyPrimedSeal(e.x, e.y, e.radius, sealColor, snapshot.elapsedSec)
                     }
+                    drawSlowWaterRippleOnEnemy(e, snapshot.elapsedSec)
                     drawEnemySprite(e, snapshot.elapsedSec)
+                    drawRootedVinesOnEnemy(e, snapshot.elapsedSec)
                 }
                 if (!playerDrawn) drawPlayerSprite(snapshot)
 
@@ -328,8 +327,9 @@ fun GameCanvas(
                     )
                 }
 
-                // 10. Upgraded Projectiles (spinning 3-blade glowing energy stars for crescents!)
+                // 10. 2D Animated Elemental Projectiles (fireball, pixel wave, wind swirl, braided vine, boulder)
                 snapshot.projectiles.forEach { p ->
+                    if (drawElementProjectile2D(p, snapshot.elapsedSec)) return@forEach
                     if (p.isCrescent) {
                         val spinDeg = (snapshot.elapsedSec * 720f + p.x * 0.8f) % 360f
                         drawCircle(
@@ -359,6 +359,11 @@ fun GameCanvas(
                         )
                         drawCircle(color = Color.White, radius = p.radius * 0.52f, center = Offset(p.x, p.y))
                     }
+                }
+
+                // 10a. Hand-crafted 2D One-Shot Elemental Spell Bursts (wave crests, magma pillars, rock spikes, vine snares, wind vortices)
+                snapshot.spellBursts.forEach { b ->
+                    drawElementBurst2D(b, snapshot.elapsedSec)
                 }
 
                 // 10b. Sakuga diagonal slash flash beams

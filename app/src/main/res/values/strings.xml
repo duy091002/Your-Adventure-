@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">Your Adventure</string>
+    <string name="title_subtitle">Đấu trường Pixel Action RPG</string>
+    <string name="action_play">CHIẾN ĐẤU</string>
+    <string name="action_skill_tree">KỸ NĂNG</string>
+    <string name="action_blacksmith">THỢ RÈN</string>
+    <string name="action_stages">BẢN ĐỒ</string>
+    <string name="action_resume">TIẾP TỤC</string>
+    <string name="action_retry">CHƠI LẠI</string>
+    <string name="action_home">TRANG CHỦ</string>
+    <string name="action_next_stage">MÀN TIẾP</string>
+    <string name="cd_joystick">Cần điều khiển di chuyển</string>
+    <string name="cd_attack">Đánh thường</string>
+    <string name="cd_dash">Lướt né đòn</string>
+    <string name="cd_pause">Tạm dừng</string>
+    <string name="cd_minimap">Bản đồ nhỏ</string>
+</resources>

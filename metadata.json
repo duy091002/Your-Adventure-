@@ -1,0 +1,6 @@
+{
+  "name": "Your Adventure",
+  "description": "Top-down pixel-art action RPG boss rush with MOBA twin-stick controls, branching Skill Tree, and Blacksmith forging.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

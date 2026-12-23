@@ -1,0 +1,192 @@
+package com.example.engine
+
+import androidx.compose.ui.graphics.Color
+import com.example.data.BossTheme
+import com.example.data.MaterialType
+
+enum class EnemyKind {
+    IMP,
+    RONIN,
+    VANGUARD,
+    BOSS
+}
+
+enum class GamePhase {
+    WAVE_MINIONS,
+    WAVE_MINIBOSS,
+    BOSS_INTRO,
+    BOSS_FIGHT,
+    VICTORY,
+    DEFEAT
+}
+
+enum class TelegraphShape {
+    CIRCLE,
+    LINE,
+    RING
+}
+
+data class Vec2(val x: Float = 0f, val y: Float = 0f) {
+    fun length(): Float = kotlin.math.sqrt(x * x + y * y)
+    fun normalized(): Vec2 {
+        val len = length()
+        return if (len > 0.001f) Vec2(x / len, y / len) else Vec2(1f, 0f)
+    }
+}
+
+data class PlayerState(
+    val x: Float = 280f,
+    val y: Float = 360f,
+    val facingX: Float = 1f,
+    val facingY: Float = 0f,
+    val radius: Float = 24f,
+    val hp: Float = 600f,
+    val maxHp: Float = 600f,
+    val energy: Float = 100f,
+    val maxEnergy: Float = 100f,
+    val shield: Float = 0f,
+    val shieldTimer: Float = 0f,
+    val isMoving: Boolean = false,
+    val animTime: Float = 0f,
+    val attackTimer: Float = 0f,
+    val dashTimer: Float = 0f,
+    val dashCooldown: Float = 0f,
+    val dashDirX: Float = 1f,
+    val dashDirY: Float = 0f,
+    val hitFlashTimer: Float = 0f,
+    val invulnTimer: Float = 0f,
+    val comboCount: Int = 0,
+    val comboResetTimer: Float = 0f
+)
+
+data class EnemyEntity(
+    val id: Int,
+    val kind: EnemyKind,
+    val bossTheme: BossTheme = BossTheme.RAIN_VILLAGE,
+    val name: String,
+    var x: Float,
+    var y: Float,
+    var facingX: Float = -1f,
+    var radius: Float,
+    var hp: Float,
+    val maxHp: Float,
+    val hpBars: Int = 1,
+    val damage: Float,
+    val moveSpeed: Float,
+    var attackCooldown: Float = 1.2f,
+    var animTime: Float = 0f,
+    var hitFlashTimer: Float = 0f,
+    var stunTimer: Float = 0f,
+    var phase: Int = 1, // Boss phase 1..3
+    var aiStateTimer: Float = 0f,
+    var patternIndex: Int = 0
+)
+
+class ProjectileEntity {
+    var active: Boolean = false
+    var fromPlayer: Boolean = true
+    var x: Float = 0f
+    var y: Float = 0f
+    var vx: Float = 0f
+    var vy: Float = 0f
+    var radius: Float = 10f
+    var damage: Float = 20f
+    var life: Float = 0f
+    var color: Color = Color.Cyan
+    var pierce: Boolean = false
+    var hitIds: MutableSet<Int> = mutableSetOf()
+    var isCrescent: Boolean = false
+    var stunSec: Float = 0f
+}
+
+data class TelegraphZone(
+    val id: Int,
+    val shape: TelegraphShape,
+    val x: Float,
+    val y: Float,
+    val endX: Float = x,
+    val endY: Float = y,
+    val radius: Float,
+    val innerRadius: Float = 0f,
+    var elapsed: Float = 0f,
+    val duration: Float,
+    val damage: Float,
+    val color: Color,
+    var triggered: Boolean = false
+)
+
+data class SlashArc(
+    val x: Float,
+    val y: Float,
+    val angleRad: Float,
+    val radius: Float,
+    val color: Color,
+    var life: Float,
+    val maxLife: Float
+)
+
+class ParticleEntity {
+    var active: Boolean = false
+    var x: Float = 0f
+    var y: Float = 0f
+    var vx: Float = 0f
+    var vy: Float = 0f
+    var size: Float = 4f
+    var life: Float = 0f
+    var maxLife: Float = 0.4f
+    var color: Color = Color.White
+}
+
+class DamageNumber {
+    var active: Boolean = false
+    var x: Float = 0f
+    var y: Float = 0f
+    var vy: Float = -55f
+    var text: String = ""
+    var color: Color = Color.White
+    var isCrit: Boolean = false
+    var life: Float = 0f
+    var maxLife: Float = 0.75f
+}
+
+data class GhostAfterimage(
+    val x: Float,
+    val y: Float,
+    val facingX: Float,
+    var alpha: Float
+)
+
+data class BattleRewardSummary(
+    val stageId: Int,
+    val elapsedSec: Int,
+    val goldEarned: Int,
+    val xpEarned: Int,
+    val leveledUp: Boolean,
+    val newLevel: Int,
+    val materialsEarned: Map<MaterialType, Int>
+)
+
+data class WorldRenderSnapshot(
+    val worldWidth: Float,
+    val worldHeight: Float,
+    val stageId: Int,
+    val theme: BossTheme,
+    val phase: GamePhase,
+    val waveBannerText: String,
+    val waveNumber: Int,
+    val elapsedSec: Float,
+    val shakeIntensity: Float,
+    val player: PlayerState,
+    val enemies: List<EnemyEntity>,
+    val projectiles: List<ProjectileEntity>,
+    val telegraphs: List<TelegraphZone>,
+    val slashes: List<SlashArc>,
+    val particles: List<ParticleEntity>,
+    val damageNumbers: List<DamageNumber>,
+    val afterimages: List<GhostAfterimage>,
+    val skillCooldowns: Map<Int, Float>, // slot 0..3 -> remaining seconds
+    val skillMaxCooldowns: Map<Int, Float>,
+    val activeSkillNames: Map<Int, String>,
+    val reward: BattleRewardSummary? = null,
+    val renderTick: Long = 0L
+)

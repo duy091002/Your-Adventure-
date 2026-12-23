@@ -188,13 +188,26 @@ fun CombatHud(
                     .padding(horizontal = 10.dp, vertical = 5.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(
-                        text = (if (boss.isElite) "[TINH ANH] " else "") + boss.name.uppercase(),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = Color.White,
-                        fontSize = 11.sp
-                    )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(
+                            text = (if (boss.isElite) "[TINH ANH] " else "") + boss.name.uppercase(),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White,
+                            fontSize = 11.sp
+                        )
+                        boss.marks.forEach { elem ->
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(elem.color.copy(alpha = 0.25f))
+                                    .border(1.dp, elem.color, RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 4.dp, vertical = 1.dp)
+                            ) {
+                                Text(elem.shortName, style = MaterialTheme.typography.labelSmall, color = elem.color, fontSize = 7.sp)
+                            }
+                        }
+                    }
                     Text("P${boss.phase} • x$currentBarIndex", style = MaterialTheme.typography.labelSmall, color = EmberGold, fontSize = 8.sp)
                 }
                 Spacer(Modifier.height(3.dp))

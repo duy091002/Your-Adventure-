@@ -1,21 +1,20 @@
 package com.example.engine
 
+import androidx.compose.ui.graphics.Color
+import com.example.data.ElementSystem
+import com.example.data.ElementType
 import com.example.data.GameCatalog
 import com.example.data.PlayerProgress
 import com.example.data.PlayerStats
 import com.example.manager.SkillTreeManager
-import com.example.ui.theme.CrimsonHp
-import com.example.ui.theme.EmberGold
-import com.example.ui.theme.JadeEnergy
-import com.example.ui.theme.MysticViolet
-import com.example.ui.theme.StormCyan
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Hệ thống kỹ năng chủ động (tương đương SkillSystem):
- * quản lý cooldown, năng lượng, hướng thi triển (aim thủ công hoặc auto-aim).
+ * Hệ thống kỹ năng chủ động kết hợp Ngũ Hành:
+ * mỗi nút S1/S2/S3/ULT mang hệ riêng do người chơi chọn,
+ * gắn Ấn hệ đó lên kẻ địch và kích hoạt phản ứng 2 hệ / 3 hệ (Chiêu cuối).
  */
 class SkillSystem {
 
@@ -28,8 +27,9 @@ class SkillSystem {
         for (slot in 0..3) {
             val skillId = progress.equippedSkills[slot]
             val node = skillId?.let { GameCatalog.getSkillById(it) }
+            val elem = progress.slotElements[slot] ?: progress.primaryElement
             maxCooldowns[slot] = (node?.cooldownSec ?: 4f) * cdrMult
-            activeSkillNames[slot] = node?.name ?: "Kỹ năng"
+            activeSkillNames[slot] = ElementSystem.getSlotSkillName(elem, slot)
             cooldowns.putIfAbsent(slot, 0f)
         }
     }
@@ -52,12 +52,16 @@ class SkillSystem {
         aimDir: Vec2,
         spawnProjectile: (
             x: Float, y: Float, vx: Float, vy: Float, radius: Float,
-            damage: Float, life: Float, color: androidx.compose.ui.graphics.Color,
-            pierce: Boolean, isCrescent: Boolean, stunSec: Float
+            damage: Float, life: Float, color: Color,
+            pierce: Boolean, isCrescent: Boolean, stunSec: Float, element: ElementType
         ) -> Unit,
-        spawnSlash: (x: Float, y: Float, angleRad: Float, radius: Float, color: androidx.compose.ui.graphics.Color) -> Unit,
-        onAreaDamage: (cx: Float, cy: Float, radius: Float, damage: Float, knockback: Float, color: androidx.compose.ui.graphics.Color, healFactor: Float) -> Unit,
-        onBurstParticles: (x: Float, y: Float, count: Int, color: androidx.compose.ui.graphics.Color, speed: Float) -> Unit,
+        spawnSlash: (x: Float, y: Float, angleRad: Float, radius: Float, color: Color) -> Unit,
+        onAreaDamage: (
+            cx: Float, cy: Float, radius: Float, damage: Float,
+            knockback: Float, color: Color, healFactor: Float,
+            element: ElementType, isUltimate3Trigger: Boolean
+        ) -> Unit,
+        onBurstParticles: (x: Float, y: Float, count: Int, color: Color, speed: Float) -> Unit,
         onScreenShake: (Float) -> Unit
     ): PlayerState? {
         if ((cooldowns[slot] ?: 0f) > 0f) return null
@@ -65,6 +69,8 @@ class SkillSystem {
         val node = GameCatalog.getSkillById(skillId) ?: return null
         if (player.energy < node.energyCost) return null
 
+        val element = progress.slotElements[slot] ?: progress.primaryElement
+        val elemColor = element.color
         val cdrMult = (1f - stats.cooldownReduction).coerceIn(0.5f, 1f)
         val power = SkillTreeManager.getSkillPower(progress, skillId)
         val dir = aimDir.normalized()
@@ -80,118 +86,93 @@ class SkillSystem {
             attackTimer = 0.28f
         )
 
-        when (skillId) {
-            "off_storm_slash" -> {
-                // Phóng 3 kiếm khí sấm sét hình quạt
+        when (slot) {
+            0 -> {
+                // S1: Kỹ năng Gắn Ấn nhanh (3 tia khí / kiếm khí theo hệ đã chọn)
                 val angles = listOf(-0.22f, 0f, 0.22f)
                 angles.forEach { offset ->
                     val a = baseAngle + offset
                     spawnProjectile(
                         player.x + cos(a) * 28f,
                         player.y + sin(a) * 28f,
-                        cos(a) * 560f,
-                        sin(a) * 560f,
+                        cos(a) * 570f,
+                        sin(a) * 570f,
                         18f,
                         stats.attack * power * 0.72f,
                         0.85f,
-                        StormCyan,
+                        elemColor,
                         true,
                         true,
-                        0f
+                        0f,
+                        element
                     )
                 }
-                spawnSlash(player.x, player.y, baseAngle, 86f, StormCyan)
-                onBurstParticles(player.x, player.y, 12, StormCyan, 200f)
+                spawnSlash(player.x, player.y, baseAngle, 92f, elemColor)
+                onBurstParticles(player.x, player.y, 12, elemColor, 200f)
                 onScreenShake(5f)
             }
 
-            "off_crimson_wave" -> {
-                // Huyết Nguyệt Trảm: quét cung rộng hút máu
-                val dmg = stats.attack * power
-                onAreaDamage(
-                    player.x + dir.x * 58f,
-                    player.y + dir.y * 58f,
-                    148f,
-                    dmg,
-                    90f,
-                    CrimsonHp,
-                    0.18f
-                )
-                spawnSlash(player.x + dir.x * 24f, player.y + dir.y * 24f, baseAngle, 138f, CrimsonHp)
-                spawnProjectile(
-                    player.x + dir.x * 32f,
-                    player.y + dir.y * 32f,
-                    dir.x * 460f,
-                    dir.y * 460f,
-                    26f,
-                    dmg * 0.85f,
-                    0.65f,
-                    CrimsonHp,
-                    true,
-                    true,
-                    0f
-                )
-                onBurstParticles(player.x, player.y, 16, CrimsonHp, 240f)
-                onScreenShake(8f)
-            }
-
-            "def_jade_guard" -> {
-                // Khiên Thanh Ngọc + đẩy lùi + hồi nhẹ máu
-                val shieldAmt = stats.maxHp * (0.28f + 0.05f * power)
-                val healAmt = stats.maxHp * 0.12f
+            1 -> {
+                // S2: Kỹ năng Khống Chế / Hộ Thể / Kích Hoạt phản ứng
+                val shieldAmt = stats.maxHp * (0.26f + 0.04f * power)
+                val healAmt = stats.maxHp * 0.1f
                 updatedPlayer = updatedPlayer.copy(
                     shield = shieldAmt,
                     shieldTimer = 4.2f,
                     hp = (updatedPlayer.hp + healAmt).coerceAtMost(updatedPlayer.maxHp)
                 )
-                onAreaDamage(player.x, player.y, 145f, stats.attack * 1.15f, 190f, JadeEnergy, 0f)
-                onBurstParticles(player.x, player.y, 18, JadeEnergy, 220f)
-                onScreenShake(4f)
+                onAreaDamage(player.x, player.y, 165f, stats.attack * 1.45f, 175f, elemColor, 0.08f, element, false)
+                onBurstParticles(player.x, player.y, 20, elemColor, 230f)
+                onScreenShake(6f)
             }
 
-            "sup_thunder_step" -> {
-                // Lôi Ảnh Bộ: lướt nhẹ + phóng tia sét làm choáng boss/quái
+            2 -> {
+                // S3: Kỹ năng Vùng / Tầm trung gây phản ứng nhanh & làm choáng nhẹ
                 val speed = 640f
                 spawnProjectile(
                     player.x + dir.x * 24f,
                     player.y + dir.y * 24f,
                     dir.x * speed,
                     dir.y * speed,
-                    20f,
+                    24f,
                     stats.attack * power,
+                    0.9f,
+                    elemColor,
+                    true,
+                    true,
                     0.85f,
-                    EmberGold,
-                    false,
-                    false,
-                    0.95f
+                    element
                 )
-                onBurstParticles(player.x, player.y, 14, EmberGold, 250f)
-                onScreenShake(6f)
+                onAreaDamage(player.x + dir.x * 70f, player.y + dir.y * 70f, 130f, stats.attack * 1.2f, 90f, elemColor, 0f, element, false)
+                onBurstParticles(player.x, player.y, 16, elemColor, 240f)
+                onScreenShake(7f)
             }
 
-            "off_astral_tempest" -> {
-                // CHIÊU CUỐI: Vạn Kiếm Quy Tông — bão kiếm 360° cực mạnh
+            3 -> {
+                // ULT: Ngũ Hành Hợp Kích — Bão kiếm 360° kích hoạt phản ứng 3 hệ diện rộng!
                 val dmg = stats.attack * power
-                onAreaDamage(player.x, player.y, 240f, dmg * 0.85f, 140f, StormCyan, 0.08f)
+                onAreaDamage(player.x, player.y, 260f, dmg * 0.85f, 140f, elemColor, 0.1f, element, true)
                 val blades = 10
                 for (i in 0 until blades) {
                     val a = (i.toFloat() / blades) * (Math.PI * 2f).toFloat()
+                    val bladeElem = if (i % 2 == 0) element else progress.primaryElement
                     spawnProjectile(
                         player.x + cos(a) * 28f,
                         player.y + sin(a) * 28f,
-                        cos(a) * 520f,
-                        sin(a) * 520f,
+                        cos(a) * 530f,
+                        sin(a) * 530f,
                         18f,
-                        dmg * 0.58f,
+                        dmg * 0.56f,
                         0.95f,
-                        if (i % 2 == 0) StormCyan else EmberGold,
+                        bladeElem.color,
                         true,
                         true,
-                        0.2f
+                        0.25f,
+                        bladeElem
                     )
                 }
-                spawnSlash(player.x, player.y, baseAngle, 180f, EmberGold)
-                onBurstParticles(player.x, player.y, 32, MysticViolet, 340f)
+                spawnSlash(player.x, player.y, baseAngle, 195f, elemColor)
+                onBurstParticles(player.x, player.y, 34, elemColor, 340f)
                 onScreenShake(13f)
             }
         }

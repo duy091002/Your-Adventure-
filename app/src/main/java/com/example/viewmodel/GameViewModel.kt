@@ -159,6 +159,21 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setPrimaryElement(element: com.example.data.ElementType) {
+        val current = _progress.value
+        if (current.primaryElement != element) {
+            applyProgress(current.copy(primaryElement = element))
+            showToast("Đã chọn Hệ Chính: ${element.displayName}")
+        }
+    }
+
+    fun setSlotElement(slot: Int, element: com.example.data.ElementType) {
+        val current = _progress.value
+        val updatedSlots = current.slotElements.toMutableMap().apply { put(slot, element) }
+        applyProgress(current.copy(slotElements = updatedSlots))
+        showToast("Ô S${slot + 1} đổi sang hệ ${element.shortName}!")
+    }
+
     fun equipActiveSkill(nodeId: String) {
         val current = _progress.value
         val updated = SkillTreeManager.equipActiveSkill(current, nodeId)

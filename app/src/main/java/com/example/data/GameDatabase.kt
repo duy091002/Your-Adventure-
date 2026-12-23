@@ -31,7 +31,9 @@ data class PlayerSaveEntity(
     val bestTimesJson: String,
     val lastSavePointId: String = "sp_start",
     val unlockedSavePointsCsv: String = "sp_start",
-    val defeatedTriggersCsv: String = ""
+    val defeatedTriggersCsv: String = "",
+    val primaryElement: String = ElementType.KIM.name,
+    val slotElementsJson: String = "0:KIM;1:MOC;2:HOA;3:THUY"
 )
 
 @Dao
@@ -43,7 +45,7 @@ interface PlayerSaveDao {
     suspend fun upsertSave(save: PlayerSaveEntity)
 }
 
-@Database(entities = [PlayerSaveEntity::class], version = 2, exportSchema = false)
+@Database(entities = [PlayerSaveEntity::class], version = 3, exportSchema = false)
 abstract class GameDatabase : RoomDatabase() {
     abstract fun playerSaveDao(): PlayerSaveDao
 
@@ -83,6 +85,7 @@ class GameRepository(private val dao: PlayerSaveDao) {
         val ownedStr = ownedEquipment.joinToString(";") { "${it.templateId}:${it.enhanceLevel}" }
         val clearedStr = clearedStages.joinToString(",")
         val timesStr = bestTimesSec.entries.joinToString(";") { "${it.key}:${it.value}" }
+        val slotElemStr = slotElements.entries.joinToString(";") { "${it.key}:${it.value.name}" }
         return PlayerSaveEntity(
             id = 1,
             level = level,
@@ -100,7 +103,9 @@ class GameRepository(private val dao: PlayerSaveDao) {
             bestTimesJson = timesStr,
             lastSavePointId = lastSavePointId,
             unlockedSavePointsCsv = unlockedSavePoints.joinToString(","),
-            defeatedTriggersCsv = defeatedTriggers.joinToString(",")
+            defeatedTriggersCsv = defeatedTriggers.joinToString(","),
+            primaryElement = primaryElement.name,
+            slotElementsJson = slotElemStr
         )
     }
 
@@ -108,9 +113,7 @@ class GameRepository(private val dao: PlayerSaveDao) {
         val materials = mutableMapOf<MaterialType, Int>()
         materialsJson.split(";").forEach { token ->
             val parts = token.split(":")
-            if (parts.size == 2) {
-                runCatching { materials[MaterialType.valueOf(parts[0])] = parts[1].toInt() }
-            }
+            if (parts.size == 2) runCatching { materials[MaterialType.valueOf(parts[0])] = parts[1].toInt() }
         }
         val skillLevels = mutableMapOf<String, Int>()
         skillLevelsJson.split(";").forEach { token ->
@@ -131,13 +134,21 @@ class GameRepository(private val dao: PlayerSaveDao) {
         bestTimesJson.split(";").forEach { token ->
             val parts = token.split(":")
             if (parts.size == 2) {
-                val k = parts[0].toIntOrNull()
-                val v = parts[1].toIntOrNull()
+                val k = parts[0].toIntOrNull(); val v = parts[1].toIntOrNull()
                 if (k != null && v != null) bestTimes[k] = v
             }
         }
         val unlockedSps = unlockedSavePointsCsv.split(",").filter { it.isNotBlank() }.toSet().ifEmpty { setOf("sp_start") }
         val defeatedTrigs = defeatedTriggersCsv.split(",").filter { it.isNotBlank() }.toSet()
+        val pElem = runCatching { ElementType.valueOf(primaryElement) }.getOrDefault(ElementType.KIM)
+        val sElems = mutableMapOf<Int, ElementType>()
+        slotElementsJson.split(";").forEach { token ->
+            val parts = token.split(":")
+            if (parts.size == 2) {
+                val slot = parts[0].toIntOrNull()
+                if (slot != null) runCatching { sElems[slot] = ElementType.valueOf(parts[1]) }
+            }
+        }
         return PlayerProgress(
             level = level,
             xp = xp,
@@ -154,7 +165,9 @@ class GameRepository(private val dao: PlayerSaveDao) {
             bestTimesSec = bestTimes,
             lastSavePointId = lastSavePointId.ifBlank { "sp_start" },
             unlockedSavePoints = unlockedSps,
-            defeatedTriggers = defeatedTrigs
+            defeatedTriggers = defeatedTrigs,
+            primaryElement = pElem,
+            slotElements = sElems.ifEmpty { PlayerProgress().slotElements }
         )
     }
 }

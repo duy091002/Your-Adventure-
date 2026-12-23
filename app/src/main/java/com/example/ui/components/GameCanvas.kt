@@ -240,7 +240,26 @@ fun GameCanvas(
                     }
                 }
 
-                // 4. Boss Telegraphs
+                // 4. Boss Telegraphs + Ground Elemental Reaction Zones
+                snapshot.elementZones.forEach { z ->
+                    if (z.x < left - z.radius - 40f || z.x > left + viewW + z.radius + 40f ||
+                        z.y < top - z.radius - 40f || z.y > top + viewH + z.radius + 40f
+                    ) return@forEach
+                    val fade = (z.life / z.maxLife).coerceIn(0f, 1f)
+                    val pulse = 0.5f + 0.5f * sin(snapshot.elapsedSec * 7f + z.id)
+                    drawCircle(
+                        color = z.color.copy(alpha = (0.18f + pulse * 0.1f) * fade),
+                        radius = z.radius,
+                        center = Offset(z.x, z.y)
+                    )
+                    drawCircle(
+                        color = z.color.copy(alpha = 0.72f * fade),
+                        radius = z.radius,
+                        center = Offset(z.x, z.y),
+                        style = Stroke(width = 3.5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(18f, 10f)))
+                    )
+                }
+
                 snapshot.telegraphs.forEach { t ->
                     val ratio = (t.elapsed / t.duration).coerceIn(0f, 1f)
                     when (t.shape) {
@@ -491,5 +510,18 @@ private fun DrawScope.drawEnemySprite(e: EnemyEntity) {
             topLeft = Offset(barX, barY),
             size = Size(barW * (e.hp / e.maxHp).coerceIn(0f, 1f), 6f)
         )
+    }
+
+    // Active Ngũ Hành elemental marks orbiting overhead
+    if (e.marks.isNotEmpty()) {
+        val markY = e.y - h * 0.80f - (if (!isBoss && e.hp < e.maxHp) 8f else 0f)
+        val spacing = 16f
+        val startX = e.x - ((e.marks.size - 1) * spacing) / 2f
+        e.marks.forEachIndexed { idx, elem ->
+            val mx = startX + idx * spacing
+            drawCircle(color = Color.Black.copy(alpha = 0.85f), radius = 7.5f, center = Offset(mx, markY))
+            drawCircle(color = elem.color, radius = 5.5f, center = Offset(mx, markY))
+            drawCircle(color = Color.White, radius = 2f, center = Offset(mx, markY))
+        }
     }
 }

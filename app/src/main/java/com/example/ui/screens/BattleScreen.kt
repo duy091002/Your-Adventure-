@@ -172,19 +172,24 @@ fun BattleScreen(
                 size = 128.dp
             )
 
-            // Bottom-Right: Mathematically spaced Wild Rift–style Radial Skill Arc (zero overlap!)
-            // Every button center distance guarantees 10–28dp clean visual gap.
+            // Bottom-Right: Mathematically spaced Wild Rift–style Radial Skill Arc tinted by Ngũ Hành
+            val primaryElem = snapshot.primaryElement
+            val e0 = snapshot.slotElements[0] ?: primaryElem
+            val e1 = snapshot.slotElements[1] ?: com.example.data.ElementType.MOC
+            val e2 = snapshot.slotElements[2] ?: com.example.data.ElementType.HOA
+            val e3 = snapshot.slotElements[3] ?: com.example.data.ElementType.THUY
+
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = 18.dp, bottom = 14.dp)
                     .size(width = 244.dp, height = 180.dp)
             ) {
-                // ĐÁNH (Basic Attack) — anchor bottom-right, 78dp, center (-42, -42)
+                // ĐÁNH (Basic Attack) — gắn Ấn hệ chính
                 ActionSkillButton(
                     icon = Icons.Filled.Whatshot,
-                    label = "ĐÁNH",
-                    accentColor = StormCyan,
+                    label = primaryElem.shortName,
+                    accentColor = primaryElem.color,
                     cooldownRemaining = 0f,
                     cooldownMax = 0f,
                     enabled = true,
@@ -196,11 +201,11 @@ fun BattleScreen(
                         .offset(x = (-3).dp, y = (-3).dp)
                 )
 
-                // S1 — inner left arc, 54dp, center (-136, -50) -> 28dp clear gap from ĐÁNH
+                // S1 — Gắn Ấn nhanh
                 ActionSkillButton(
                     icon = Icons.Filled.FlashOn,
-                    label = "S1",
-                    accentColor = StormCyan,
+                    label = "S1·${e0.shortName}",
+                    accentColor = e0.color,
                     cooldownRemaining = snapshot.skillCooldowns[0] ?: 0f,
                     cooldownMax = snapshot.skillMaxCooldowns[0] ?: 3.2f,
                     enabled = snapshot.player.energy >= 18f,
@@ -212,11 +217,11 @@ fun BattleScreen(
                         .offset(x = (-109).dp, y = (-23).dp)
                 )
 
-                // S2 — inner diagonal arc, 54dp, center (-106, -114) -> 30dp from ĐÁNH, 17dp from S1
+                // S2 — Khống chế / Hộ thể / Phản ứng
                 ActionSkillButton(
                     icon = Icons.Filled.Shield,
-                    label = "S2",
-                    accentColor = JadeEnergy,
+                    label = "S2·${e1.shortName}",
+                    accentColor = e1.color,
                     cooldownRemaining = snapshot.skillCooldowns[1] ?: 0f,
                     cooldownMax = snapshot.skillMaxCooldowns[1] ?: 6.5f,
                     enabled = snapshot.player.energy >= 20f,
@@ -228,11 +233,11 @@ fun BattleScreen(
                         .offset(x = (-79).dp, y = (-87).dp)
                 )
 
-                // S3 — inner top arc, 54dp, center (-46, -136) -> 28dp from ĐÁNH, 10dp from S2
+                // S3 — Tầm trung / Vùng phản ứng
                 ActionSkillButton(
                     icon = Icons.Filled.Bolt,
-                    label = "S3",
-                    accentColor = EmberGold,
+                    label = "S3·${e2.shortName}",
+                    accentColor = e2.color,
                     cooldownRemaining = snapshot.skillCooldowns[2] ?: 0f,
                     cooldownMax = snapshot.skillMaxCooldowns[2] ?: 4.6f,
                     enabled = snapshot.player.energy >= 18f,
@@ -244,11 +249,11 @@ fun BattleScreen(
                         .offset(x = (-19).dp, y = (-109).dp)
                 )
 
-                // ULT — prominent outer upper-left arc, 60dp, center (-174, -124)
+                // ULT — Hợp Kích 3 Hệ
                 ActionSkillButton(
                     icon = Icons.Filled.AutoAwesome,
-                    label = "ULT",
-                    accentColor = MysticViolet,
+                    label = "U·${e3.shortName}",
+                    accentColor = e3.color,
                     cooldownRemaining = snapshot.skillCooldowns[3] ?: 0f,
                     cooldownMax = snapshot.skillMaxCooldowns[3] ?: 10.5f,
                     enabled = snapshot.player.energy >= 40f,
@@ -261,7 +266,7 @@ fun BattleScreen(
                         .offset(x = (-144).dp, y = (-94).dp)
                 )
 
-                // NÉ (Dash) — outer bottom-left, 50dp, center (-208, -42) -> 20dp from S1
+                // NÉ (Dash)
                 ActionSkillButton(
                     icon = Icons.Filled.DoubleArrow,
                     label = "NÉ",

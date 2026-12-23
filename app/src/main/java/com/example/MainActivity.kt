@@ -70,7 +70,9 @@ class MainActivity : ComponentActivity() {
                                 progress = progress,
                                 onBack = { vm.returnFromSubmenu() },
                                 onUpgrade = { vm.upgradeSkill(it) },
-                                onEquip = { vm.equipActiveSkill(it) }
+                                onEquip = { vm.equipActiveSkill(it) },
+                                onSelectPrimaryElement = { vm.setPrimaryElement(it) },
+                                onSelectSlotElement = { slot, elem -> vm.setSlotElement(slot, elem) }
                             )
                             GameScreen.BLACKSMITH -> BlacksmithScreen(
                                 progress = progress,

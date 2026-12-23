@@ -3,27 +3,13 @@ package com.example.engine
 import androidx.compose.ui.graphics.Color
 import com.example.data.AmbushTriggerDef
 import com.example.data.BossTheme
+import com.example.data.ElementType
 import com.example.data.MaterialType
 import com.example.data.SavePointDef
 
-enum class EnemyKind {
-    IMP,
-    RONIN,
-    VANGUARD,
-    BOSS
-}
-
-enum class GamePhase {
-    EXPLORING,
-    BOSS_FIGHT,
-    DEFEAT
-}
-
-enum class TelegraphShape {
-    CIRCLE,
-    LINE,
-    RING
-}
+enum class EnemyKind { IMP, RONIN, VANGUARD, BOSS }
+enum class GamePhase { EXPLORING, BOSS_FIGHT, DEFEAT }
+enum class TelegraphShape { CIRCLE, LINE, RING }
 
 data class Vec2(val x: Float = 0f, val y: Float = 0f) {
     fun length(): Float = kotlin.math.sqrt(x * x + y * y)
@@ -83,6 +69,10 @@ data class EnemyEntity(
     var animTime: Float = 0f,
     var hitFlashTimer: Float = 0f,
     var stunTimer: Float = 0f,
+    var rootTimer: Float = 0f,
+    var slowTimer: Float = 0f,
+    var blindTimer: Float = 0f,
+    val marks: MutableList<ElementType> = mutableListOf(),
     var phase: Int = 1,
     var patternIndex: Int = 0
 )
@@ -102,7 +92,23 @@ class ProjectileEntity {
     var hitIds: MutableSet<Int> = mutableSetOf()
     var isCrescent: Boolean = false
     var stunSec: Float = 0f
+    var element: ElementType? = null
 }
+
+data class ElementZone(
+    val id: Int,
+    val name: String,
+    val x: Float,
+    val y: Float,
+    val radius: Float,
+    val color: Color,
+    var life: Float,
+    val maxLife: Float,
+    val dotDamage: Float,
+    var tickTimer: Float = 0.25f,
+    val slowSec: Float = 0f,
+    val rootSec: Float = 0f
+)
 
 data class TelegraphZone(
     val id: Int,
@@ -132,40 +138,21 @@ data class SlashArc(
 
 class ParticleEntity {
     var active: Boolean = false
-    var x: Float = 0f
-    var y: Float = 0f
-    var vx: Float = 0f
-    var vy: Float = 0f
-    var size: Float = 4f
-    var life: Float = 0f
-    var maxLife: Float = 0.4f
+    var x: Float = 0f; var y: Float = 0f
+    var vx: Float = 0f; var vy: Float = 0f
+    var size: Float = 4f; var life: Float = 0f; var maxLife: Float = 0.4f
     var color: Color = Color.White
 }
 
 class DamageNumber {
     var active: Boolean = false
-    var x: Float = 0f
-    var y: Float = 0f
-    var vy: Float = -55f
-    var text: String = ""
-    var color: Color = Color.White
-    var isCrit: Boolean = false
-    var life: Float = 0f
-    var maxLife: Float = 0.75f
+    var x: Float = 0f; var y: Float = 0f; var vy: Float = -55f
+    var text: String = ""; var color: Color = Color.White
+    var isCrit: Boolean = false; var life: Float = 0f; var maxLife: Float = 0.75f
 }
 
-data class GhostAfterimage(
-    val x: Float,
-    val y: Float,
-    val facingX: Float,
-    var alpha: Float
-)
-
-data class TriggerRuntimeState(
-    val def: AmbushTriggerDef,
-    val isActive: Boolean,
-    val respawnCooldown: Float
-)
+data class GhostAfterimage(val x: Float, val y: Float, val facingX: Float, var alpha: Float)
+data class TriggerRuntimeState(val def: AmbushTriggerDef, val isActive: Boolean, val respawnCooldown: Float)
 
 data class KillRewardEvent(
     val xpGained: Int,
@@ -192,6 +179,8 @@ data class WorldRenderSnapshot(
     val playerXp: Int,
     val playerXpToNext: Int,
     val playerGold: Int,
+    val primaryElement: ElementType,
+    val slotElements: Map<Int, ElementType>,
     val enemies: List<EnemyEntity>,
     val focusedBoss: EnemyEntity?,
     val savePoints: List<SavePointDef>,
@@ -199,6 +188,7 @@ data class WorldRenderSnapshot(
     val activeSavePointId: String,
     val nearbySavePoint: SavePointDef?,
     val triggers: List<TriggerRuntimeState>,
+    val elementZones: List<ElementZone>,
     val projectiles: List<ProjectileEntity>,
     val telegraphs: List<TelegraphZone>,
     val slashes: List<SlashArc>,

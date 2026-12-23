@@ -206,7 +206,15 @@ data class PlayerProgress(
     // Open world save point & discovered shrines
     val lastSavePointId: String = "sp_start",
     val unlockedSavePoints: Set<String> = setOf("sp_start"),
-    val defeatedTriggers: Set<String> = emptySet()
+    val defeatedTriggers: Set<String> = emptySet(),
+    // Five Elements (Ngũ Hành) loadout
+    val primaryElement: ElementType = ElementType.KIM,
+    val slotElements: Map<Int, ElementType> = mapOf(
+        0 to ElementType.KIM,
+        1 to ElementType.MOC,
+        2 to ElementType.HOA,
+        3 to ElementType.THUY
+    )
 ) {
     val xpToNextLevel: Int
         get() = 100 + (level - 1) * 75

@@ -33,6 +33,8 @@ class PlayerController {
         val shield = if (shieldTimer <= 0f) 0f else player.shield
         val comboReset = (player.comboResetTimer - dt).coerceAtLeast(0f)
         val combo = if (comboReset <= 0f) 0 else player.comboCount
+        val swordReset = (player.swordComboResetTimer - dt).coerceAtLeast(0f)
+        val swordStep = if (swordReset <= 0f) 0 else player.swordComboStep
 
         var moving = false
 
@@ -44,8 +46,9 @@ class PlayerController {
         } else if (moveInput.length() > 0.08f) {
             val dir = moveInput.normalized()
             val strength = moveInput.length().coerceIn(0f, 1f)
-            nx += dir.x * moveSpeed * strength * dt
-            ny += dir.y * moveSpeed * strength * dt
+            val chargeSlow = if (player.isCharging && player.chargeTime >= 0.18f) 0.35f else 1f
+            nx += dir.x * moveSpeed * chargeSlow * strength * dt
+            ny += dir.y * moveSpeed * chargeSlow * strength * dt
             fx = dir.x
             fy = dir.y
             moving = true
@@ -69,7 +72,9 @@ class PlayerController {
             shield = shield,
             shieldTimer = shieldTimer,
             comboCount = combo,
-            comboResetTimer = comboReset
+            comboResetTimer = comboReset,
+            swordComboStep = swordStep,
+            swordComboResetTimer = swordReset
         )
     }
 

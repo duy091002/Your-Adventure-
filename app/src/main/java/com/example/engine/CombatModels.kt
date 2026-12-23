@@ -41,7 +41,12 @@ data class PlayerState(
     val hitFlashTimer: Float = 0f,
     val invulnTimer: Float = 0f,
     val comboCount: Int = 0,
-    val comboResetTimer: Float = 0f
+    val comboResetTimer: Float = 0f,
+    val swordComboStep: Int = 0,
+    val swordComboResetTimer: Float = 0f,
+    val isCharging: Boolean = false,
+    val chargeTime: Float = 0f,
+    val chargeRatio: Float = 0f
 )
 
 data class ShadowCloneEntity(
@@ -180,6 +185,19 @@ data class SlashArc(
     val radius: Float,
     val color: Color,
     var life: Float,
+    val maxLife: Float,
+    val sweepDeg: Float = 110f,
+    val thicknessScale: Float = 1f
+)
+
+data class ThrustBeam(
+    val x: Float,
+    val y: Float,
+    val angleRad: Float,
+    val length: Float,
+    val width: Float,
+    val color: Color,
+    var life: Float,
     val maxLife: Float
 )
 
@@ -298,6 +316,7 @@ data class WorldRenderSnapshot(
     val projectiles: List<ProjectileEntity>,
     val telegraphs: List<TelegraphZone>,
     val slashes: List<SlashArc>,
+    val thrustBeams: List<ThrustBeam>,
     val impactRings: List<ImpactRing>,
     val lightningBolts: List<LightningBolt>,
     val flashLines: List<DiagonalFlashLine>,

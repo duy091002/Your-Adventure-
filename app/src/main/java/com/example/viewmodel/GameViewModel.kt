@@ -146,6 +146,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onBasicAttack() = engine.triggerBasicAttack()
+    fun onBasicAttackPress() = engine.beginBasicAttackHold()
+    fun onBasicAttackRelease() = engine.releaseBasicAttack()
     fun onDash() = engine.triggerDash()
     fun onCastSkill(slot: Int) = engine.triggerSkill(slot)
     fun onZoomIn() {

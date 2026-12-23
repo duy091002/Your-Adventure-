@@ -14,8 +14,10 @@ import com.example.engine.DiagonalFlashLine
 import com.example.engine.GroundCrack
 import com.example.engine.LightningBolt
 import com.example.engine.PlayerState
+import com.example.engine.ThrustBeam
 import com.example.ui.theme.EmberGold
 import com.example.ui.theme.EmberOrange
+import com.example.ui.theme.IceWhite
 import com.example.ui.theme.MysticViolet
 import com.example.ui.theme.StormCyan
 import kotlin.math.cos
@@ -339,5 +341,160 @@ internal fun DrawScope.drawAtmosphericPetals(theme: BossTheme, seeds: List<Offse
                 }
             }
         }
+    }
+}
+
+/**
+ * Hiển thị tụ lực đâm mạnh ngay trên nhân vật Kael:
+ * - Đường dẫn mũi giáo chỉ hướng & tầm xuyên (240 / 305 / 385px)
+ * - Vòng tụ năng lượng thu nhỏ + tia khí hội tụ quanh thanh kiếm (Trắng -> Xanh -> Vàng hoàng kim)
+ */
+internal fun DrawScope.drawHeroChargeStance(player: PlayerState, time: Float) {
+    if (!player.isCharging || player.chargeTime < 0.18f) return
+    val tier = when {
+        player.chargeTime >= 1.10f -> 3
+        player.chargeTime >= 0.65f -> 2
+        else -> 1
+    }
+    val col = when (tier) {
+        3 -> EmberGold
+        2 -> StormCyan
+        else -> IceWhite
+    }
+    val aimLen = when (tier) {
+        3 -> 385f
+        2 -> 305f
+        else -> 240f
+    }
+    val aimWidth = when (tier) {
+        3 -> 52f
+        2 -> 38f
+        else -> 26f
+    }
+    val pulse = 0.5f + 0.5f * sin(time * (14f + tier * 5f))
+    val angle = kotlin.math.atan2(player.facingY, player.facingX)
+    val ex = player.x + cos(angle) * aimLen
+    val ey = player.y + sin(angle) * aimLen
+
+    // Directional piercing thrust corridor telegraph
+    drawLine(
+        color = col.copy(alpha = 0.18f + pulse * 0.10f),
+        start = Offset(player.x, player.y),
+        end = Offset(ex, ey),
+        strokeWidth = aimWidth,
+        cap = StrokeCap.Round
+    )
+    drawLine(
+        color = col.copy(alpha = 0.72f + pulse * 0.25f),
+        start = Offset(player.x, player.y),
+        end = Offset(ex, ey),
+        strokeWidth = 3.5f,
+        cap = StrokeCap.Round
+    )
+    // Sharp arrowhead at thrust tip
+    val headLen = 20f
+    val leftX = ex - cos(angle - 0.52f) * headLen
+    val leftY = ey - sin(angle - 0.52f) * headLen
+    val rightX = ex - cos(angle + 0.52f) * headLen
+    val rightY = ey - sin(angle + 0.52f) * headLen
+    drawLine(Color.White.copy(alpha = 0.9f), Offset(ex, ey), Offset(leftX, leftY), strokeWidth = 3.5f, cap = StrokeCap.Round)
+    drawLine(Color.White.copy(alpha = 0.9f), Offset(ex, ey), Offset(rightX, rightY), strokeWidth = 3.5f, cap = StrokeCap.Round)
+
+    // Contracting power ring around Kael
+    val ringR = (92f - player.chargeRatio * 48f).coerceAtLeast(36f) + pulse * 5f
+    drawCircle(
+        brush = Brush.radialGradient(
+            listOf(col.copy(alpha = 0.34f + tier * 0.10f), Color.Transparent),
+            center = Offset(player.x, player.y - 6f),
+            radius = ringR * 1.4f
+        ),
+        radius = ringR * 1.4f,
+        center = Offset(player.x, player.y - 6f)
+    )
+    drawCircle(
+        color = col.copy(alpha = 0.92f),
+        radius = ringR,
+        center = Offset(player.x, player.y - 6f),
+        style = Stroke(width = 3.2f + tier * 1.2f)
+    )
+    drawCircle(
+        color = Color.White.copy(alpha = 0.75f),
+        radius = ringR * 0.72f,
+        center = Offset(player.x, player.y - 6f),
+        style = Stroke(width = 1.8f)
+    )
+    // Converging energy sparks flying inward
+    val rays = 6 + tier * 2
+    for (i in 0 until rays) {
+        val a = (i.toFloat() / rays) * (Math.PI * 2f).toFloat() + time * (3.5f + tier)
+        val rOut = ringR + 26f
+        val rIn = ringR * 0.55f
+        drawLine(
+            color = col.copy(alpha = 0.78f),
+            start = Offset(player.x + cos(a) * rOut, player.y - 6f + sin(a) * rOut),
+            end = Offset(player.x + cos(a) * rIn, player.y - 6f + sin(a) * rIn),
+            strokeWidth = 2.6f,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+/**
+ * Tia giáo xuyên phá cho đòn đâm tụ lực:
+ * Lõi trắng sắc lẹm + mũi nón xung kích + 2 vòng sóng nổ trượt dọc thân giáo
+ */
+internal fun DrawScope.drawThrustBeam(beam: ThrustBeam) {
+    val fade = (beam.life / beam.maxLife).coerceIn(0f, 1f)
+    val progress = 1f - fade
+    val endX = beam.x + cos(beam.angleRad) * beam.length
+    val endY = beam.y + sin(beam.angleRad) * beam.length
+
+    // Outer neon beam halo
+    drawLine(
+        color = beam.color.copy(alpha = 0.45f * fade),
+        start = Offset(beam.x, beam.y),
+        end = Offset(endX, endY),
+        strokeWidth = beam.width * 1.65f * fade,
+        cap = StrokeCap.Round
+    )
+    // Mid colored piercing lance
+    drawLine(
+        color = beam.color.copy(alpha = 0.92f * fade),
+        start = Offset(beam.x, beam.y),
+        end = Offset(endX, endY),
+        strokeWidth = beam.width * 0.85f * fade,
+        cap = StrokeCap.Round
+    )
+    // Razor white plasma core
+    drawLine(
+        color = Color.White.copy(alpha = fade),
+        start = Offset(beam.x, beam.y),
+        end = Offset(endX, endY),
+        strokeWidth = (beam.width * 0.34f * fade).coerceAtLeast(3f),
+        cap = StrokeCap.Round
+    )
+
+    // Shockwave collar rings sliding along the piercing thrust vector
+    rotate(Math.toDegrees(beam.angleRad.toDouble()).toFloat(), pivot = Offset(beam.x, beam.y)) {
+        for (i in 0..2) {
+            val d = beam.length * (0.20f + i * 0.28f + progress * 0.14f).coerceAtMost(0.96f)
+            val rx = 14f + progress * 12f
+            val ry = beam.width * (0.85f + i * 0.18f) * (0.6f + 0.5f * fade)
+            drawOval(
+                color = (if (i == 2) Color.White else beam.color).copy(alpha = 0.85f * fade),
+                topLeft = Offset(beam.x + d - rx, beam.y - ry),
+                size = Size(rx * 2f, ry * 2f),
+                style = Stroke(width = 4.2f * fade)
+            )
+        }
+        // Sharp pointed spearhead triangle at tip
+        val tipLen = 48f * (0.6f + 0.5f * fade)
+        val spear = Path().apply {
+            moveTo(beam.x + beam.length + tipLen, beam.y)
+            lineTo(beam.x + beam.length - 12f, beam.y - beam.width * 0.65f * fade)
+            lineTo(beam.x + beam.length - 12f, beam.y + beam.width * 0.65f * fade)
+            close()
+        }
+        drawPath(spear, color = Color.White.copy(alpha = fade))
     }
 }

@@ -254,3 +254,132 @@ fun ActionSkillButton(
         }
     }
 }
+
+/**
+ * Nút ĐÁNH hỗ trợ combo kiếm 7 đòn (chạm nhanh) + nhấn giữ tụ lực đâm xuyên phá.
+ * Hiển thị vòng 7 nhịp combo và thanh cung tụ lực (Trắng -> Xanh -> Vàng hoàng kim).
+ */
+@Composable
+fun ChargeAttackButton(
+    icon: ImageVector,
+    swordComboStep: Int,
+    isCharging: Boolean,
+    chargeTime: Float,
+    chargeRatio: Float,
+    size: Dp,
+    testTag: String,
+    onPressStart: () -> Unit,
+    onRelease: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var pressed by remember { mutableStateOf(false) }
+    val showCharge = isCharging && chargeTime >= 0.18f
+    val tier = when {
+        chargeTime >= 1.10f -> 3
+        chargeTime >= 0.65f -> 2
+        showCharge -> 1
+        else -> 0
+    }
+    val accent = when (tier) {
+        3 -> com.example.ui.theme.EmberGold
+        2 -> StormCyan
+        1 -> Color.White
+        else -> if (swordComboStep >= 6) com.example.ui.theme.EmberGold else Color.White
+    }
+    val label = when {
+        tier == 3 -> "MAX ĐÂM!"
+        tier == 2 -> "TỤ CẤP 2"
+        tier == 1 -> "TỤ LỰC"
+        swordComboStep in 1..6 -> "CHÉM $swordComboStep/7"
+        swordComboStep >= 7 -> "TUYỆT!"
+        else -> "ĐÁNH"
+    }
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(
+                        if (pressed || showCharge) accent.copy(alpha = 0.38f) else Color.White.copy(alpha = 0.16f),
+                        Color(0xFF0A1224).copy(alpha = 0.90f),
+                        Color(0xFF04070E).copy(alpha = 0.96f)
+                    )
+                )
+            )
+            .border(
+                width = if (showCharge || swordComboStep >= 6) 3.2.dp else 2.2.dp,
+                color = if (pressed || showCharge) accent else accent.copy(alpha = 0.88f),
+                shape = CircleShape
+            )
+            .testTag(testTag)
+            .semantics { contentDescription = "Đánh thường combo 7 đòn, nhấn giữ để tụ lực đâm" }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    pressed = true
+                    onPressStart()
+                    down.consume()
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val p = ev.changes.firstOrNull { it.id == down.id }
+                        if (p == null || !p.pressed) break
+                        p.consume()
+                    }
+                    pressed = false
+                    onRelease()
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        // 7-hit combo pip ring OR live charge gauge arc
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val pad = 4.dp.toPx()
+            val arcSize = androidx.compose.ui.geometry.Size(this.size.width - pad * 2f, this.size.height - pad * 2f)
+            val topLeft = Offset(pad, pad)
+            if (showCharge) {
+                drawArc(
+                    color = accent.copy(alpha = 0.95f),
+                    startAngle = -90f,
+                    sweepAngle = 360f * chargeRatio.coerceIn(0.06f, 1f),
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = 4.5.dp.toPx(), cap = StrokeCap.Round)
+                )
+            } else if (swordComboStep > 0) {
+                val segSweep = 360f / 7f
+                for (i in 0 until 7) {
+                    val active = i < swordComboStep
+                    drawArc(
+                        color = if (active) (if (i >= 5) com.example.ui.theme.EmberGold else StormCyan) else Color.White.copy(alpha = 0.16f),
+                        startAngle = -90f + i * segSweep + 4f,
+                        sweepAngle = segSweep - 8f,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                }
+            }
+        }
+
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(30.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (tier == 3 || swordComboStep >= 6) com.example.ui.theme.EmberGold else Color.White.copy(alpha = 0.92f),
+                fontWeight = FontWeight.Bold,
+                fontSize = 8.sp
+            )
+        }
+    }
+}
+

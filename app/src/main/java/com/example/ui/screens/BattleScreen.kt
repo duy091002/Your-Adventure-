@@ -61,6 +61,7 @@ import com.example.data.SkillNodeData
 import com.example.engine.GamePhase
 import com.example.engine.WorldRenderSnapshot
 import com.example.ui.components.ActionSkillButton
+import com.example.ui.components.ChargeAttackButton
 import com.example.ui.components.CombatHud
 import com.example.ui.components.GameCanvas
 import com.example.ui.components.VirtualJoystick
@@ -176,18 +177,18 @@ fun BattleScreen(
                     .padding(end = 18.dp, bottom = 14.dp)
                     .size(width = 246.dp, height = 184.dp)
             ) {
-                // ĐÁNH (Basic Attack — always available from Lv.1!)
-                ActionSkillButton(
+                // ĐÁNH (Combo kiếm 7 đòn + nhấn giữ tụ lực đâm mạnh!)
+                ChargeAttackButton(
                     icon = Icons.Filled.FlashOn,
-                    label = "ĐÁNH",
-                    accentColor = IceWhite,
-                    cooldownRemaining = 0f,
-                    cooldownMax = 0f,
-                    enabled = true,
-                    size = 78.dp,
+                    swordComboStep = snapshot.player.swordComboStep,
+                    isCharging = snapshot.player.isCharging,
+                    chargeTime = snapshot.player.chargeTime,
+                    chargeRatio = snapshot.player.chargeRatio,
+                    size = 82.dp,
                     testTag = "btn_basic_attack",
-                    onCast = { viewModel.onBasicAttack() },
-                    modifier = Modifier.align(Alignment.BottomEnd).offset(x = (-3).dp, y = (-3).dp)
+                    onPressStart = { viewModel.onBasicAttackPress() },
+                    onRelease = { viewModel.onBasicAttackRelease() },
+                    modifier = Modifier.align(Alignment.BottomEnd).offset(x = (-2).dp, y = (-2).dp)
                 )
 
                 // 4 Balanced Independent Skill Slots (NO S1/S2/S3/ULT!)

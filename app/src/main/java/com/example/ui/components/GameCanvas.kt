@@ -306,25 +306,32 @@ fun GameCanvas(
                 }
                 if (!playerDrawn) drawPlayerSprite(snapshot)
 
-                // 9. Slash arcs (bright white core + thick colored neon glow)
+                // 9. Slash arcs (7-hit sword combo with unique sweep angle & thickness!)
                 snapshot.slashes.forEach { s ->
                     val alpha = (s.life / s.maxLife).coerceIn(0f, 1f)
                     val deg = Math.toDegrees(s.angleRad.toDouble()).toFloat()
+                    val half = s.sweepDeg / 2f
+                    val thick = s.thicknessScale
                     drawArc(
-                        color = s.color.copy(alpha = alpha * 0.42f), startAngle = deg - 62f, sweepAngle = 124f, useCenter = false,
+                        color = s.color.copy(alpha = alpha * 0.42f), startAngle = deg - half - 6f, sweepAngle = (s.sweepDeg + 12f).coerceAtMost(360f), useCenter = false,
                         topLeft = Offset(s.x - s.radius * 1.06f, s.y - s.radius * 1.06f), size = Size(s.radius * 2.12f, s.radius * 2.12f),
-                        style = Stroke(width = 24f * alpha, cap = StrokeCap.Round)
+                        style = Stroke(width = 24f * thick * alpha, cap = StrokeCap.Round)
                     )
                     drawArc(
-                        color = s.color.copy(alpha = alpha * 0.92f), startAngle = deg - 55f, sweepAngle = 110f, useCenter = false,
+                        color = s.color.copy(alpha = alpha * 0.92f), startAngle = deg - half, sweepAngle = s.sweepDeg.coerceAtMost(360f), useCenter = false,
                         topLeft = Offset(s.x - s.radius, s.y - s.radius), size = Size(s.radius * 2f, s.radius * 2f),
-                        style = Stroke(width = 13f * alpha, cap = StrokeCap.Round)
+                        style = Stroke(width = 13f * thick * alpha, cap = StrokeCap.Round)
                     )
                     drawArc(
-                        color = Color.White.copy(alpha = alpha), startAngle = deg - 44f, sweepAngle = 88f, useCenter = false,
+                        color = Color.White.copy(alpha = alpha), startAngle = deg - half * 0.80f, sweepAngle = (s.sweepDeg * 0.80f).coerceAtMost(360f), useCenter = false,
                         topLeft = Offset(s.x - s.radius * 0.92f, s.y - s.radius * 0.92f), size = Size(s.radius * 1.84f, s.radius * 1.84f),
-                        style = Stroke(width = 5.5f * alpha, cap = StrokeCap.Round)
+                        style = Stroke(width = 5.5f * thick * alpha, cap = StrokeCap.Round)
                     )
+                }
+
+                // 9b. Charged Piercing Thrust Lances
+                snapshot.thrustBeams.forEach { beam ->
+                    drawThrustBeam(beam)
                 }
 
                 // 10. 2D Animated Elemental Projectiles (fireball, pixel wave, wind swirl, braided vine, boulder)
@@ -672,6 +679,8 @@ private fun DrawScope.drawPlayerSprite(snapshot: WorldRenderSnapshot) {
 
     // Rotating chakra seal, rising ki aura flames & orbiting Spirit Orbs at high combo
     drawHeroAuraAndOrbs(p, snapshot.elapsedSec)
+    // Live charging stance aura & piercing thrust corridor when holding attack
+    drawHeroChargeStance(p, snapshot.elapsedSec)
 
     // Luminous rim energy aura when attacking, dashing, or on high combo
     if (p.attackTimer > 0f || p.dashTimer > 0f || p.comboCount >= 5) {

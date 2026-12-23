@@ -54,6 +54,7 @@ class GameEngine {
     private val activeClones = mutableListOf<ShadowCloneEntity>()
     private val activeTelegraphs = mutableListOf<TelegraphZone>()
     private val activeSlashes = mutableListOf<SlashArc>()
+    private val activeThrustBeams = mutableListOf<ThrustBeam>()
     private val activeAfterimages = mutableListOf<GhostAfterimage>()
     private val activeElementZones = mutableListOf<ElementZone>()
     private val activeSpellBursts = mutableListOf<ElementSpellBurst>()
@@ -69,6 +70,8 @@ class GameEngine {
     private var screenSpeedlineAlpha = 0f
     private var auraBoltTimer = 0f
     private var nextVfxSeed = 1
+    private var chargeParticleTimer = 0f
+    private var chargeTierReached = 0
 
     private val campRespawnTimers = mutableMapOf<String, Float>()
     private val triggerCooldowns = mutableMapOf<String, Float>()
@@ -128,6 +131,7 @@ class GameEngine {
         activeClones.clear()
         activeTelegraphs.clear()
         activeSlashes.clear()
+        activeThrustBeams.clear()
         activeAfterimages.clear()
         activeElementZones.clear()
         activeSpellBursts.clear()
@@ -141,6 +145,8 @@ class GameEngine {
         screenFlashAlpha = 0f
         screenSpeedlineAlpha = 0f
         auraBoltTimer = 0f
+        chargeParticleTimer = 0f
+        chargeTierReached = 0
         campRespawnTimers.clear()
         triggerCooldowns.clear()
         activeTriggerIds.clear()
@@ -200,6 +206,7 @@ class GameEngine {
         activeTelegraphs.clear()
         activeElementZones.clear()
         activeClones.clear()
+        activeThrustBeams.clear()
         activeProjectiles.forEach { it.active = false; it.hitIds.clear(); projectilePool.release(it) }
         activeProjectiles.clear()
         val iter = activeEnemies.iterator()
@@ -211,8 +218,11 @@ class GameEngine {
             x = sp.x, y = sp.y + 42f,
             hp = currentStats.maxHp, maxHp = currentStats.maxHp,
             energy = currentStats.maxEnergy, maxEnergy = currentStats.maxEnergy,
-            invulnTimer = 1.4f, shield = 0f, shieldTimer = 0f
+            invulnTimer = 1.4f, shield = 0f, shieldTimer = 0f,
+            swordComboStep = 0, swordComboResetTimer = 0f,
+            isCharging = false, chargeTime = 0f, chargeRatio = 0f
         )
+        chargeTierReached = 0
         cameraX = player.x; cameraY = player.y
         phase = GamePhase.EXPLORING
         showBanner("ĐÃ HỒI SINH TẠI ${sp.name.uppercase()}", 2.2f)
@@ -419,17 +429,236 @@ class GameEngine {
     }
 
     fun triggerBasicAttack() {
+        executeSwordComboHit()
+    }
+
+    fun beginBasicAttackHold() {
+        if (phase == GamePhase.DEFEAT) return
+        if (!player.isCharging) {
+            chargeTierReached = 0
+            chargeParticleTimer = 0f
+            player = player.copy(isCharging = true, chargeTime = 0f, chargeRatio = 0f)
+        }
+    }
+
+    fun releaseBasicAttack() {
+        if (phase == GamePhase.DEFEAT) {
+            player = player.copy(isCharging = false, chargeTime = 0f, chargeRatio = 0f)
+            chargeTierReached = 0
+            return
+        }
+        val held = player.chargeTime
+        val wasCharging = player.isCharging
+        player = player.copy(isCharging = false, chargeTime = 0f, chargeRatio = 0f)
+        chargeTierReached = 0
+        if (wasCharging && held >= 0.22f) {
+            executeChargedThrust(held)
+        } else {
+            executeSwordComboHit()
+        }
+    }
+
+    /**
+     * Combo kiếm chém 7 đòn liên hoàn (thay thế hoàn toàn đòn bắn cầu cũ):
+     * 1: Khởi Trảm -> 2: Phản Trảm -> 3: Hoành Tảo -> 4: Song Trảm (X)
+     * 5: Toàn Phong (360°) -> 6: Phá Thiên Trảm -> 7: Thất Tuyệt Kiếm!
+     */
+    private fun executeSwordComboHit() {
         if (phase == GamePhase.DEFEAT || basicAttackCd > 0f) return
-        basicAttackCd = 0.27f
         val aim = resolveAimDirection()
         val angle = atan2(aim.y, aim.x)
-        player = player.copy(facingX = aim.x, facingY = aim.y, attackTimer = 0.22f)
+        val nextStep = if (player.swordComboResetTimer > 0f) {
+            if (player.swordComboStep >= 7) 1 else player.swordComboStep + 1
+        } else 1
 
-        activeSlashes.add(SlashArc(player.x + aim.x * 26f, player.y + aim.y * 26f, angle, 96f, IceWhite, 0.2f, 0.2f))
-        spawnFlashLine(player.x + aim.x * 52f, player.y + aim.y * 52f, angle + 0.55f, 155f, if (player.comboCount >= 10) EmberGold else StormCyan, 0.16f)
-        applyAreaDamage(player.x + aim.x * 54f, player.y + aim.y * 54f, 102f, currentStats.attack, 42f, IceWhite, 0f, null)
-        spawnProjectile(true, player.x + aim.x * 26f, player.y + aim.y * 26f, aim.x * 540f, aim.y * 540f, 11f, currentStats.attack * 0.50f, 0.40f, IceWhite, false, false, 0f, 18f, 0f, 0f, null)
-        player = player.copy(energy = (player.energy + 6f).coerceAtMost(player.maxEnergy))
+        val stepLen = when (nextStep) {
+            1, 2 -> 20f
+            3 -> 26f
+            4 -> 28f
+            5 -> 16f
+            6 -> 32f
+            else -> 46f
+        }
+        val nx = (player.x + aim.x * stepLen).coerceIn(70f, worldWidth - 70f)
+        val ny = (player.y + aim.y * stepLen).coerceIn(80f, worldHeight - 70f)
+        val baseAtk = currentStats.attack
+
+        player = player.copy(
+            x = nx, y = ny,
+            facingX = aim.x, facingY = aim.y,
+            attackTimer = if (nextStep >= 6) 0.30f else 0.22f,
+            swordComboStep = nextStep,
+            swordComboResetTimer = 1.20f,
+            energy = (player.energy + if (nextStep == 7) 14f else 6f).coerceAtMost(player.maxEnergy)
+        )
+
+        when (nextStep) {
+            1 -> {
+                // Đòn 1: Khởi Trảm (chéo xuống nhanh)
+                basicAttackCd = 0.19f
+                activeSlashes.add(SlashArc(nx + aim.x * 28f, ny + aim.y * 28f, angle - 0.32f, 108f, IceWhite, 0.20f, 0.20f, sweepDeg = 115f, thicknessScale = 0.95f))
+                spawnFlashLine(nx + aim.x * 58f, ny + aim.y * 58f, angle + 0.52f, 145f, IceWhite, 0.14f)
+                applyAreaDamage(nx + aim.x * 56f, ny + aim.y * 56f, 106f, baseAtk * 0.95f, 26f, IceWhite, 0f, null)
+            }
+            2 -> {
+                // Đòn 2: Phản Trảm (hất ngược lên)
+                basicAttackCd = 0.19f
+                activeSlashes.add(SlashArc(nx + aim.x * 30f, ny + aim.y * 30f, angle + 0.36f, 114f, StormCyan, 0.21f, 0.21f, sweepDeg = 122f, thicknessScale = 1.0f))
+                spawnFlashLine(nx + aim.x * 62f, ny + aim.y * 62f, angle - 0.55f, 155f, StormCyan, 0.14f)
+                applyAreaDamage(nx + aim.x * 58f, ny + aim.y * 58f, 110f, baseAtk * 1.02f, 28f, StormCyan, 0f, null)
+            }
+            3 -> {
+                // Đòn 3: Hoành Tảo (chém ngang rộng)
+                basicAttackCd = 0.22f
+                activeSlashes.add(SlashArc(nx + aim.x * 26f, ny + aim.y * 26f, angle, 130f, IceWhite, 0.24f, 0.24f, sweepDeg = 165f, thicknessScale = 1.18f))
+                spawnFlashLine(nx + aim.x * 66f, ny + aim.y * 66f, angle, 190f, StormCyan, 0.16f)
+                applyAreaDamage(nx + aim.x * 62f, ny + aim.y * 62f, 128f, baseAtk * 1.18f, 44f, StormCyan, 0f, null)
+                shakeIntensity = maxOf(shakeIntensity, 2.5f)
+            }
+            4 -> {
+                // Đòn 4: Song Trảm (chém chữ X kép!)
+                basicAttackCd = 0.23f
+                activeSlashes.add(SlashArc(nx + aim.x * 30f, ny + aim.y * 30f, angle - 0.45f, 122f, StormCyan, 0.24f, 0.24f, sweepDeg = 125f, thicknessScale = 1.12f))
+                activeSlashes.add(SlashArc(nx + aim.x * 30f, ny + aim.y * 30f, angle + 0.45f, 122f, IceWhite, 0.24f, 0.24f, sweepDeg = 125f, thicknessScale = 1.12f))
+                spawnFlashLine(nx + aim.x * 66f, ny + aim.y * 66f, angle + 0.65f, 210f, StormCyan, 0.18f)
+                spawnFlashLine(nx + aim.x * 66f, ny + aim.y * 66f, angle - 0.65f, 210f, IceWhite, 0.18f)
+                applyAreaDamage(nx + aim.x * 62f, ny + aim.y * 62f, 126f, baseAtk * 1.32f, 38f, StormCyan, 0f, null)
+                shakeIntensity = maxOf(shakeIntensity, 3.8f)
+            }
+            5 -> {
+                // Đòn 5: Toàn Phong (xoay kiếm 360°)
+                basicAttackCd = 0.25f
+                activeSlashes.add(SlashArc(nx, ny, angle, 142f, StormCyan, 0.28f, 0.28f, sweepDeg = 320f, thicknessScale = 1.25f))
+                spawnImpactRing(nx, ny, 146f, StormCyan, 0.30f, withSpikes = false)
+                burstParticles(nx, ny, 14, StormCyan, 210f)
+                applyAreaDamage(nx, ny, 144f, baseAtk * 1.42f, 58f, StormCyan, 0f, null)
+                shakeIntensity = maxOf(shakeIntensity, 4.8f)
+            }
+            6 -> {
+                // Đòn 6: Phá Thiên Trảm (trọng kích bổ dọc nứt đất)
+                basicAttackCd = 0.28f
+                val hx = nx + aim.x * 72f; val hy = ny + aim.y * 72f
+                activeSlashes.add(SlashArc(nx + aim.x * 26f, ny + aim.y * 26f, angle, 148f, EmberGold, 0.30f, 0.30f, sweepDeg = 148f, thicknessScale = 1.50f))
+                spawnGroundCrack(hx, hy, 108f, EmberGold, 2.0f)
+                spawnImpactRing(hx, hy, 122f, EmberGold, 0.32f, withSpikes = true)
+                spawnFlashLine(hx, hy, angle, 240f, EmberGold, 0.18f)
+                triggerHitstop(0.024f)
+                applyAreaDamage(hx, hy, 134f, baseAtk * 1.68f, 75f, EmberGold, 0f, null)
+                shakeIntensity = maxOf(shakeIntensity, 6.5f)
+            }
+            else -> {
+                // Đòn 7: THẤT TUYỆT KIẾM (kết thúc 7 đòn cực uy lực!)
+                basicAttackCd = 0.34f
+                val hx = nx + aim.x * 78f; val hy = ny + aim.y * 78f
+                activeSlashes.add(SlashArc(nx, ny, angle, 168f, EmberGold, 0.36f, 0.36f, sweepDeg = 350f, thicknessScale = 1.70f))
+                activeSlashes.add(SlashArc(nx + aim.x * 24f, ny + aim.y * 24f, angle - 0.55f, 156f, IceWhite, 0.30f, 0.30f, sweepDeg = 160f, thicknessScale = 1.45f))
+                activeSlashes.add(SlashArc(nx + aim.x * 24f, ny + aim.y * 24f, angle + 0.55f, 156f, MysticViolet, 0.30f, 0.30f, sweepDeg = 160f, thicknessScale = 1.45f))
+                spawnImpactRing(hx, hy, 198f, EmberGold, 0.44f, withSpikes = true, isDarkFlame = true)
+                spawnGroundCrack(hx, hy, 152f, EmberGold, 2.8f)
+                spawnFlashLine(hx, hy, angle + 0.45f, 340f, EmberGold, 0.24f)
+                spawnFlashLine(hx, hy, angle - 0.45f, 340f, IceWhite, 0.22f)
+                spawnLightning(hx - 24f, hy - 320f, hx, hy, EmberGold, 0.24f, 5.0f)
+                burstParticles(hx, hy, 28, EmberGold, 290f)
+                triggerImpactFrame(0.052f)
+                triggerHitstop(0.046f)
+                triggerScreenFlash(EmberGold, 0.34f)
+                triggerSpeedlines(0.76f)
+                spawnDamageNumber(nx, ny - 54f, "★ THẤT TUYỆT!", EmberGold, true)
+                applyAreaDamage(hx, hy, 168f, baseAtk * 2.30f, 130f, EmberGold, 0f, null)
+                // Brief stun on finisher
+                activeEnemies.forEach { e ->
+                    if (e.hp > 0f && hypot(e.x - hx, e.y - hy) <= 168f + e.radius) {
+                        e.stunTimer = maxOf(e.stunTimer, if (e.kind == EnemyKind.BOSS) 0.25f else 0.48f)
+                    }
+                }
+                shakeIntensity = maxOf(shakeIntensity, 10.5f)
+            }
+        }
+    }
+
+    /**
+     * Đòn đâm tụ lực (nhấn giữ nút ĐÁNH):
+     * - Cấp 1 (0.22s–0.65s): Phá Giáp Thứ (x1.95 ATK, xuyên 240px)
+     * - Cấp 2 (0.65s–1.10s): Kim Phong Thứ (x2.80 ATK, xuyên 305px, choáng 0.4s)
+     * - Cấp 3 (>=1.10s MAX): THIÊN XUYÊN NHẤT KÍCH (x3.95 ATK, xuyên 385px, i-frame + Impact Frame!)
+     */
+    private fun executeChargedThrust(heldSec: Float) {
+        val tier = when {
+            heldSec >= 1.10f -> 3
+            heldSec >= 0.65f -> 2
+            else -> 1
+        }
+        val aim = resolveAimDirection()
+        val angle = atan2(aim.y, aim.x)
+        val startX = player.x
+        val startY = player.y
+
+        val lungeDist = when (tier) { 3 -> 215f; 2 -> 170f; else -> 130f }
+        val beamLen = when (tier) { 3 -> 385f; 2 -> 305f; else -> 240f }
+        val beamWidth = when (tier) { 3 -> 68f; 2 -> 52f; else -> 38f }
+        val dmgMult = when (tier) { 3 -> 3.95f; 2 -> 2.80f; else -> 1.95f }
+        val kb = when (tier) { 3 -> 175f; 2 -> 125f; else -> 82f }
+        val stunSec = when (tier) { 3 -> 0.72f; 2 -> 0.42f; else -> 0.2f }
+        val accent = when (tier) { 3 -> EmberGold; 2 -> StormCyan; else -> IceWhite }
+
+        val endX = (startX + aim.x * lungeDist).coerceIn(70f, worldWidth - 70f)
+        val endY = (startY + aim.y * lungeDist).coerceIn(80f, worldHeight - 70f)
+        val tipX = (startX + aim.x * beamLen).coerceIn(70f, worldWidth - 70f)
+        val tipY = (startY + aim.y * beamLen).coerceIn(80f, worldHeight - 70f)
+
+        // Ghost trail along thrust lunge
+        for (i in 1..3) {
+            val f = i / 4f
+            activeAfterimages.add(GhostAfterimage(startX + (endX - startX) * f, startY + (endY - startY) * f, aim.x, 0.78f - f * 0.2f))
+        }
+
+        player = player.copy(
+            x = endX, y = endY,
+            facingX = aim.x, facingY = aim.y,
+            attackTimer = 0.34f,
+            invulnTimer = maxOf(player.invulnTimer, if (tier == 3) 0.42f else 0.26f),
+            swordComboStep = 0, swordComboResetTimer = 0f,
+            energy = (player.energy + 10f * tier).coerceAtMost(player.maxEnergy)
+        )
+        basicAttackCd = 0.26f
+
+        activeThrustBeams.add(ThrustBeam(startX, startY, angle, beamLen, beamWidth, accent, 0.34f, 0.34f))
+        spawnFlashLine(startX + aim.x * (beamLen * 0.5f), startY + aim.y * (beamLen * 0.5f), angle, beamLen * 1.15f, accent, 0.24f)
+        spawnLightning(startX, startY, tipX, tipY, accent, 0.24f, if (tier == 3) 6.2f else 4.2f)
+        burstParticles(endX, endY, 16 + tier * 8, accent, 220f + tier * 40f)
+        spawnImpactRing(endX + aim.x * 40f, endY + aim.y * 40f, 110f + tier * 42f, accent, 0.38f + tier * 0.05f, withSpikes = true, isDarkFlame = tier == 3)
+
+        // Pierce damage to every enemy inside the thrust corridor
+        val damage = currentStats.attack * dmgMult
+        for (enemy in activeEnemies) {
+            if (enemy.hp <= 0f) continue
+            val dist = distPointToSegment(enemy.x, enemy.y, startX, startY, tipX, tipY)
+            if (dist <= beamWidth * 0.78f + enemy.radius) {
+                damageEnemy(enemy, damage, accent, kb, stunSec, null)
+            }
+        }
+
+        if (tier == 3) {
+            spawnGroundCrack(tipX, tipY, 155f, EmberGold, 3.0f)
+            triggerImpactFrame(0.060f)
+            triggerHitstop(0.054f)
+            triggerScreenFlash(EmberGold, 0.46f)
+            triggerSpeedlines(0.92f)
+            triggerCutIn("THIÊN XUYÊN!", "TỤ LỰC CẤP TỐI ĐA • x3.95", EmberGold, 0.70f)
+            spawnDamageNumber(endX, endY - 56f, "★ THIÊN XUYÊN!", EmberGold, true)
+            shakeIntensity = maxOf(shakeIntensity, 12.5f)
+        } else if (tier == 2) {
+            spawnGroundCrack(endX + aim.x * 60f, endY + aim.y * 60f, 108f, StormCyan, 2.2f)
+            triggerHitstop(0.032f)
+            triggerScreenFlash(StormCyan, 0.28f)
+            triggerSpeedlines(0.68f)
+            spawnDamageNumber(endX, endY - 50f, "KIM PHONG THỨ!", StormCyan, true)
+            shakeIntensity = maxOf(shakeIntensity, 7.5f)
+        } else {
+            triggerSpeedlines(0.45f)
+            spawnDamageNumber(endX, endY - 46f, "PHÁ GIÁP THỨ!", IceWhite, false)
+            shakeIntensity = maxOf(shakeIntensity, 4.5f)
+        }
     }
 
     fun triggerDash() {
@@ -583,6 +812,7 @@ class GameEngine {
         if (hitstopTimer > 0f) {
             hitstopTimer = (hitstopTimer - dt).coerceAtLeast(0f)
             updateSlashes(dt * 0.35f)
+            updateThrustBeams(dt * 0.40f)
             updateSpellBursts(dt * 0.45f)
             updateImpactRings(dt * 0.5f)
             updateLightningBolts(dt * 0.6f)
@@ -594,6 +824,45 @@ class GameEngine {
 
         skillSystem.tick(dt)
         player = player.copy(energy = (player.energy + currentStats.energyRegen * dt).coerceAtMost(player.maxEnergy))
+        if (player.isCharging) {
+            val newChargeTime = (player.chargeTime + dt).coerceAtMost(1.8f)
+            val ratio = ((newChargeTime - 0.18f) / 0.92f).coerceIn(0f, 1f)
+            player = player.copy(chargeTime = newChargeTime, chargeRatio = ratio)
+            if (newChargeTime >= 0.20f) {
+                // Snap facing toward nearest target if player isn't actively steering
+                if (moveInput.length() <= 0.1f) {
+                    val aim = resolveAimDirection()
+                    player = player.copy(facingX = aim.x, facingY = aim.y)
+                }
+                chargeParticleTimer -= dt
+                if (chargeParticleTimer <= 0f) {
+                    chargeParticleTimer = 0.08f
+                    val col = when {
+                        newChargeTime >= 1.10f -> EmberGold
+                        newChargeTime >= 0.65f -> StormCyan
+                        else -> IceWhite
+                    }
+                    burstParticles(player.x, player.y, 4, col, 95f)
+                }
+                val newTier = when {
+                    newChargeTime >= 1.10f -> 3
+                    newChargeTime >= 0.65f -> 2
+                    else -> 1
+                }
+                if (newTier > chargeTierReached) {
+                    chargeTierReached = newTier
+                    if (newTier == 2) {
+                        spawnImpactRing(player.x, player.y, 92f, StormCyan, 0.26f, withSpikes = false)
+                        spawnDamageNumber(player.x, player.y - 44f, "TỤ CẤP 2!", StormCyan, false)
+                    } else if (newTier == 3) {
+                        spawnImpactRing(player.x, player.y, 134f, EmberGold, 0.34f, withSpikes = true)
+                        burstParticles(player.x, player.y, 20, EmberGold, 220f)
+                        spawnDamageNumber(player.x, player.y - 50f, "MAX TỤ LỰC!", EmberGold, true)
+                        shakeIntensity = maxOf(shakeIntensity, 4f)
+                    }
+                }
+            }
+        }
         player = playerController.updateMovement(player, moveInput, currentStats.moveSpeed, dt, worldWidth, worldHeight)
 
         // Ambient crackling lightning arcs around Kael at high combo and enraged bosses
@@ -694,6 +963,7 @@ class GameEngine {
         updateProjectiles(dt)
         updateTelegraphs(dt)
         updateSlashes(dt)
+        updateThrustBeams(dt)
         updateImpactRings(dt)
         updateLightningBolts(dt)
         updateFlashLines(dt)
@@ -1318,6 +1588,11 @@ class GameEngine {
         while (iter.hasNext()) { val b = iter.next(); b.life -= dt; if (b.life <= 0f) iter.remove() }
     }
 
+    private fun updateThrustBeams(dt: Float) {
+        val iter = activeThrustBeams.iterator()
+        while (iter.hasNext()) { val t = iter.next(); t.life -= dt; if (t.life <= 0f) iter.remove() }
+    }
+
     private fun updateParticles(dt: Float) {
         val iter = activeParticles.iterator()
         while (iter.hasNext()) {
@@ -1377,6 +1652,7 @@ class GameEngine {
             spellBursts = activeSpellBursts.map { it.copy() },
             projectiles = activeProjectiles.toList(), telegraphs = activeTelegraphs.map { it.copy() },
             slashes = activeSlashes.map { it.copy() },
+            thrustBeams = activeThrustBeams.map { it.copy() },
             impactRings = activeImpactRings.map { it.copy() },
             lightningBolts = activeLightningBolts.map { it.copy() },
             flashLines = activeFlashLines.map { it.copy() },

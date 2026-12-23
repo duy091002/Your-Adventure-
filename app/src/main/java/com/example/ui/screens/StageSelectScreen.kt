@@ -89,8 +89,8 @@ fun StageSelectScreen(
                 }
                 Spacer(Modifier.width(4.dp))
                 Column {
-                    Text("BẢN ĐỒ THẾ GIỚI MỞ (3600 × 2160)", style = MaterialTheme.typography.headlineMedium, color = IceWhite, fontSize = 16.sp)
-                    Text("6 vùng đất • 12 bãi quái • 3 Tinh Anh • 3 Đại Boss • 4 Điểm Lưu", style = MaterialTheme.typography.bodyMedium, color = MistGray, fontSize = 11.sp)
+                    Text("BẢN ĐỒ THẾ GIỚI MỞ (11400 × 6840)", style = MaterialTheme.typography.headlineMedium, color = IceWhite, fontSize = 16.sp)
+                    Text("Rộng ×10 • 6 vùng đất • 30 bãi quái • 4 Tinh Anh • 3 Đại Boss • 8 Điểm Lưu", style = MaterialTheme.typography.bodyMedium, color = MistGray, fontSize = 10.sp)
                 }
             }
             Text(
@@ -138,6 +138,19 @@ fun StageSelectScreen(
                             topLeft = Offset(reg.minX * sx, reg.minY * sy),
                             size = Size((reg.maxX - reg.minX) * sx, (reg.maxY - reg.minY) * sy),
                             style = Stroke(width = 1.5f)
+                        )
+                    }
+
+                    // Connecting roads between Save Points
+                    val spMap = GameCatalog.savePoints.associateBy { it.id }
+                    GameCatalog.roadLinks.forEach { (fromId, toId) ->
+                        val a = spMap[fromId] ?: return@forEach
+                        val b = spMap[toId] ?: return@forEach
+                        drawLine(
+                            color = StormCyan.copy(alpha = 0.28f),
+                            start = Offset(a.x * sx, a.y * sy),
+                            end = Offset(b.x * sx, b.y * sy),
+                            strokeWidth = 2.dp.toPx()
                         )
                     }
 

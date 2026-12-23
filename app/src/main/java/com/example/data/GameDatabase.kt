@@ -31,9 +31,7 @@ data class PlayerSaveEntity(
     val bestTimesJson: String,
     val lastSavePointId: String = "sp_start",
     val unlockedSavePointsCsv: String = "sp_start",
-    val defeatedTriggersCsv: String = "",
-    val primaryElement: String = ElementType.KIM.name,
-    val slotElementsJson: String = "0:KIM;1:MOC;2:HOA;3:THUY"
+    val defeatedTriggersCsv: String = ""
 )
 
 @Dao
@@ -45,7 +43,7 @@ interface PlayerSaveDao {
     suspend fun upsertSave(save: PlayerSaveEntity)
 }
 
-@Database(entities = [PlayerSaveEntity::class], version = 3, exportSchema = false)
+@Database(entities = [PlayerSaveEntity::class], version = 4, exportSchema = false)
 abstract class GameDatabase : RoomDatabase() {
     abstract fun playerSaveDao(): PlayerSaveDao
 
@@ -85,7 +83,6 @@ class GameRepository(private val dao: PlayerSaveDao) {
         val ownedStr = ownedEquipment.joinToString(";") { "${it.templateId}:${it.enhanceLevel}" }
         val clearedStr = clearedStages.joinToString(",")
         val timesStr = bestTimesSec.entries.joinToString(";") { "${it.key}:${it.value}" }
-        val slotElemStr = slotElements.entries.joinToString(";") { "${it.key}:${it.value.name}" }
         return PlayerSaveEntity(
             id = 1,
             level = level,
@@ -103,9 +100,7 @@ class GameRepository(private val dao: PlayerSaveDao) {
             bestTimesJson = timesStr,
             lastSavePointId = lastSavePointId,
             unlockedSavePointsCsv = unlockedSavePoints.joinToString(","),
-            defeatedTriggersCsv = defeatedTriggers.joinToString(","),
-            primaryElement = primaryElement.name,
-            slotElementsJson = slotElemStr
+            defeatedTriggersCsv = defeatedTriggers.joinToString(",")
         )
     }
 
@@ -116,14 +111,18 @@ class GameRepository(private val dao: PlayerSaveDao) {
             if (parts.size == 2) runCatching { materials[MaterialType.valueOf(parts[0])] = parts[1].toInt() }
         }
         val skillLevels = mutableMapOf<String, Int>()
-        skillLevelsJson.split(";").forEach { token ->
-            val parts = token.split(":")
-            if (parts.size == 2) parts[1].toIntOrNull()?.let { skillLevels[parts[0]] = it }
+        if (skillLevelsJson.isNotBlank()) {
+            skillLevelsJson.split(";").forEach { token ->
+                val parts = token.split(":")
+                if (parts.size == 2) parts[1].toIntOrNull()?.let { skillLevels[parts[0]] = it }
+            }
         }
         val equippedSkills = mutableMapOf<Int, String>()
-        equippedSkillsJson.split(";").forEach { token ->
-            val parts = token.split(":")
-            if (parts.size == 2) parts[0].toIntOrNull()?.let { equippedSkills[it] = parts[1] }
+        if (equippedSkillsJson.isNotBlank()) {
+            equippedSkillsJson.split(";").forEach { token ->
+                val parts = token.split(":")
+                if (parts.size == 2) parts[0].toIntOrNull()?.let { equippedSkills[it] = parts[1] }
+            }
         }
         val ownedEquipment = ownedEquipmentJson.split(";").mapNotNull { token ->
             val parts = token.split(":")
@@ -140,23 +139,14 @@ class GameRepository(private val dao: PlayerSaveDao) {
         }
         val unlockedSps = unlockedSavePointsCsv.split(",").filter { it.isNotBlank() }.toSet().ifEmpty { setOf("sp_start") }
         val defeatedTrigs = defeatedTriggersCsv.split(",").filter { it.isNotBlank() }.toSet()
-        val pElem = runCatching { ElementType.valueOf(primaryElement) }.getOrDefault(ElementType.KIM)
-        val sElems = mutableMapOf<Int, ElementType>()
-        slotElementsJson.split(";").forEach { token ->
-            val parts = token.split(":")
-            if (parts.size == 2) {
-                val slot = parts[0].toIntOrNull()
-                if (slot != null) runCatching { sElems[slot] = ElementType.valueOf(parts[1]) }
-            }
-        }
         return PlayerProgress(
             level = level,
             xp = xp,
             skillPoints = skillPoints,
             gold = gold,
             materials = materials.ifEmpty { PlayerProgress().materials },
-            skillLevels = skillLevels.ifEmpty { PlayerProgress().skillLevels },
-            equippedSkills = equippedSkills.ifEmpty { PlayerProgress().equippedSkills },
+            skillLevels = skillLevels,
+            equippedSkills = equippedSkills,
             ownedEquipment = ownedEquipment.ifEmpty { PlayerProgress().ownedEquipment },
             equippedWeaponId = equippedWeaponId,
             equippedArmorId = equippedArmorId,
@@ -165,9 +155,7 @@ class GameRepository(private val dao: PlayerSaveDao) {
             bestTimesSec = bestTimes,
             lastSavePointId = lastSavePointId.ifBlank { "sp_start" },
             unlockedSavePoints = unlockedSps,
-            defeatedTriggers = defeatedTrigs,
-            primaryElement = pElem,
-            slotElements = sElems.ifEmpty { PlayerProgress().slotElements }
+            defeatedTriggers = defeatedTrigs
         )
     }
 }

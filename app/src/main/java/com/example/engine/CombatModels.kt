@@ -20,8 +20,8 @@ data class Vec2(val x: Float = 0f, val y: Float = 0f) {
 }
 
 data class PlayerState(
-    val x: Float = 420f,
-    val y: Float = 1680f,
+    val x: Float = 1200f,
+    val y: Float = 5240f,
     val facingX: Float = 1f,
     val facingY: Float = 0f,
     val radius: Float = 24f,
@@ -42,6 +42,19 @@ data class PlayerState(
     val invulnTimer: Float = 0f,
     val comboCount: Int = 0,
     val comboResetTimer: Float = 0f
+)
+
+data class ShadowCloneEntity(
+    val id: Int,
+    var x: Float,
+    var y: Float,
+    var facingX: Float = 1f,
+    var life: Float,
+    val maxLife: Float,
+    val damagePerHit: Float,
+    var attackCooldown: Float = 0.2f,
+    var attackAnimTimer: Float = 0f,
+    var animTime: Float = 0f
 )
 
 data class EnemyEntity(
@@ -73,6 +86,8 @@ data class EnemyEntity(
     var slowTimer: Float = 0f,
     var blindTimer: Float = 0f,
     val marks: MutableList<ElementType> = mutableListOf(),
+    val chainElements: MutableSet<ElementType> = linkedSetOf(),
+    var chainTimer: Float = 0f,
     var phase: Int = 1,
     var patternIndex: Int = 0
 )
@@ -92,6 +107,9 @@ class ProjectileEntity {
     var hitIds: MutableSet<Int> = mutableSetOf()
     var isCrescent: Boolean = false
     var stunSec: Float = 0f
+    var knockback: Float = 20f
+    var slowSec: Float = 0f
+    var blindSec: Float = 0f
     var element: ElementType? = null
 }
 
@@ -167,6 +185,7 @@ data class WorldRenderSnapshot(
     val worldHeight: Float,
     val cameraX: Float,
     val cameraY: Float,
+    val cameraZoom: Float,
     val regionName: String,
     val regionSubtitle: String,
     val theme: BossTheme,
@@ -175,12 +194,13 @@ data class WorldRenderSnapshot(
     val elapsedSec: Float,
     val shakeIntensity: Float,
     val player: PlayerState,
+    val clones: List<ShadowCloneEntity>,
     val playerLevel: Int,
     val playerXp: Int,
     val playerXpToNext: Int,
     val playerGold: Int,
-    val primaryElement: ElementType,
-    val slotElements: Map<Int, ElementType>,
+    val unlockedSkillSlots: Int,
+    val equippedSkillIds: Map<Int, String>,
     val enemies: List<EnemyEntity>,
     val focusedBoss: EnemyEntity?,
     val savePoints: List<SavePointDef>,

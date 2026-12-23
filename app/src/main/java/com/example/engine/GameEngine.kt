@@ -16,6 +16,7 @@ import com.example.data.TriggerKind
 import com.example.manager.SkillTreeManager
 import com.example.ui.theme.CrimsonHp
 import com.example.ui.theme.EmberGold
+import com.example.ui.theme.IceWhite
 import com.example.ui.theme.JadeEnergy
 import com.example.ui.theme.StormCyan
 import kotlin.math.atan2
@@ -25,10 +26,11 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Engine Thế Giới Mở "Your Adventure" (3600 x 2160) tích hợp Hệ thống Ngũ Hành:
- * - Gắn Ấn hệ chính (đánh thường) & Ấn hệ kỹ năng (S1/S2/S3/ULT)
- * - Đủ 2 Ấn -> kích hoạt 10 phản ứng 2 hệ thực tế (trói, chậm, mù, đẩy lùi, hút máu, vùng DoT)
- * - Chiêu cuối ULT -> kích hoạt 10 phản ứng 3 hệ diện rộng bùng nổ!
+ * Engine Thế Giới Mở "Your Adventure" (11400 x 6840 — rộng x10 diện tích):
+ * - Lv.1 chỉ có đánh thường; lên cấp mở dần 4 ô kỹ năng độc lập & nhận điểm KN.
+ * - Kỹ năng Ngũ Hành (Phun Lửa, Phun Nước, Phong Nhận, Đằng Trói, Thạch Bộc) + Phân Thân Ảnh + Võ Kỹ cân bằng.
+ * - Phản ứng 2 hệ & 3 hệ kích hoạt tự nhiên khi phối hợp nhiều chiêu Ngũ Hành.
+ * - Hỗ trợ Zoom +/- mượt mà (0.40x → 1.45x).
  */
 class GameEngine {
 
@@ -39,14 +41,15 @@ class GameEngine {
     private val skillSystem = SkillSystem()
     private val bossAI = BossAI()
 
-    private val projectilePool = ObjectPool(140) { ProjectileEntity() }
-    private val particlePool = ObjectPool(180) { ParticleEntity() }
-    private val damagePool = ObjectPool(56) { DamageNumber() }
+    private val projectilePool = ObjectPool(160) { ProjectileEntity() }
+    private val particlePool = ObjectPool(200) { ParticleEntity() }
+    private val damagePool = ObjectPool(64) { DamageNumber() }
 
     private val activeProjectiles = mutableListOf<ProjectileEntity>()
     private val activeParticles = mutableListOf<ParticleEntity>()
     private val activeDamageNumbers = mutableListOf<DamageNumber>()
     private val activeEnemies = mutableListOf<EnemyEntity>()
+    private val activeClones = mutableListOf<ShadowCloneEntity>()
     private val activeTelegraphs = mutableListOf<TelegraphZone>()
     private val activeSlashes = mutableListOf<SlashArc>()
     private val activeAfterimages = mutableListOf<GhostAfterimage>()
@@ -60,8 +63,11 @@ class GameEngine {
     private var currentStats: PlayerStats = SkillTreeManager.computeTotalStats(currentProgress)
 
     private var player = PlayerState()
-    private var cameraX = 420f
-    private var cameraY = 1680f
+    private var cameraX = 1200f
+    private var cameraY = 5240f
+    private var targetZoom = 1.0f
+    private var cameraZoom = 1.0f
+
     private var activeSavePointId = "sp_start"
     private var unlockedSavePoints = mutableSetOf("sp_start")
     private var lastRegionId = ""
@@ -73,6 +79,7 @@ class GameEngine {
     private var shakeIntensity = 0f
     private var basicAttackCd = 0f
     private var nextEnemyId = 1
+    private var nextCloneId = 1
     private var nextZoneId = 1
     private var renderTick = 0L
     private var afterimageTimer = 0f
@@ -87,6 +94,14 @@ class GameEngine {
     var onKillReward: ((KillRewardEvent) -> Unit)? = null
     var onSavePointActivated: ((SavePointDef, Boolean) -> Unit)? = null
 
+    fun zoomIn() {
+        targetZoom = (targetZoom + 0.18f).coerceIn(0.40f, 1.45f)
+    }
+
+    fun zoomOut() {
+        targetZoom = (targetZoom - 0.18f).coerceIn(0.40f, 1.45f)
+    }
+
     fun enterOpenWorld(progress: PlayerProgress, spawnSavePointId: String = progress.lastSavePointId) {
         currentProgress = progress
         currentStats = SkillTreeManager.computeTotalStats(progress)
@@ -95,6 +110,7 @@ class GameEngine {
 
         clearPools()
         activeEnemies.clear()
+        activeClones.clear()
         activeTelegraphs.clear()
         activeSlashes.clear()
         activeAfterimages.clear()
@@ -118,7 +134,12 @@ class GameEngine {
         elapsedSec = 0f; shakeIntensity = 0f; basicAttackCd = 0f
 
         GameCatalog.monsterCamps.forEach { spawnCamp(it) }
-        showBanner("${sp.regionName.uppercase()} — HỆ CHÍNH: ${progress.primaryElement.shortName}", 2.8f)
+        val welcomeMsg = if (progress.level == 1 && progress.skillLevels.isEmpty()) {
+            "ĐÁNH QUÁI PHÍA ĐÔNG ĐỂ LÊN LV.2 & MỞ KỸ NĂNG!"
+        } else {
+            "${sp.regionName.uppercase()} • ${sp.name.uppercase()}"
+        }
+        showBanner(welcomeMsg, 3.2f)
     }
 
     fun syncProgress(progress: PlayerProgress) {
@@ -136,7 +157,8 @@ class GameEngine {
         if (progress.level > prevLevel) {
             burstParticles(player.x, player.y, 32, EmberGold, 280f)
             spawnDamageNumber(player.x, player.y - 52f, "LEVEL UP! LV.${progress.level}", EmberGold, true)
-            showBanner("THĂNG CẤP LV.${progress.level}! (+2 ĐIỂM KN)", 2.6f)
+            val unlockNote = if (progress.level in 2..5) " + MỞ Ô KN ${progress.level - 1}!" else ""
+            showBanner("LÊN CẤP LV.${progress.level}! (+2 ĐIỂM KN$unlockNote)", 3.0f)
             shakeIntensity = 6f
         }
     }
@@ -145,6 +167,7 @@ class GameEngine {
         val sp = GameCatalog.getSavePointById(activeSavePointId)
         activeTelegraphs.clear()
         activeElementZones.clear()
+        activeClones.clear()
         activeProjectiles.forEach { it.active = false; it.hitIds.clear(); projectilePool.release(it) }
         activeProjectiles.clear()
         val iter = activeEnemies.iterator()
@@ -176,7 +199,7 @@ class GameEngine {
     }
 
     private fun findNearbySavePoint(): SavePointDef? =
-        GameCatalog.savePoints.firstOrNull { hypot(player.x - it.x, player.y - it.y) <= 135f }
+        GameCatalog.savePoints.firstOrNull { hypot(player.x - it.x, player.y - it.y) <= 155f }
 
     private fun spawnCamp(camp: MonsterCampDef) {
         repeat(camp.count) { idx ->
@@ -193,13 +216,13 @@ class GameEngine {
                     bossTheme = camp.theme,
                     name = if (isRonin) "Đao Khách Tro" else "Bóng Đêm",
                     x = ex, y = ey, homeX = camp.x, homeY = camp.y, campId = camp.id,
-                    xpReward = ((if (isRonin) 34 else 24) * s).toInt(),
+                    xpReward = ((if (isRonin) 36 else 28) * s).toInt().coerceAtLeast(22),
                     goldReward = ((if (isRonin) 22 else 15) * s).toInt(),
                     radius = if (isRonin) 26f else 21f,
-                    hp = (if (isRonin) 205f else 140f) * s,
-                    maxHp = (if (isRonin) 205f else 140f) * s,
-                    damage = (if (isRonin) 17f else 12f) * s,
-                    moveSpeed = if (isRonin) 126f else 146f,
+                    hp = (if (isRonin) 190f else 125f) * s,
+                    maxHp = (if (isRonin) 190f else 125f) * s,
+                    damage = (if (isRonin) 16f else 11f) * s,
+                    moveSpeed = if (isRonin) 126f else 144f,
                     attackCooldown = 0.8f + idx * 0.2f
                 )
             )
@@ -231,6 +254,30 @@ class GameEngine {
         )
     }
 
+    private fun spawnShadowClones(count: Int, durationSec: Float, damagePerHit: Float) {
+        // Keep max 3 active clones for crisp performance & readability
+        while (activeClones.size + count > 3) {
+            activeClones.removeAt(0)
+        }
+        repeat(count) { i ->
+            val angle = (i * 2.1f) + Random.nextFloat() * 0.6f
+            val cx = (player.x + cos(angle) * 58f).coerceIn(70f, worldWidth - 70f)
+            val cy = (player.y + sin(angle) * 58f).coerceIn(80f, worldHeight - 70f)
+            activeClones.add(
+                ShadowCloneEntity(
+                    id = nextCloneId++,
+                    x = cx, y = cy,
+                    facingX = player.facingX,
+                    life = durationSec,
+                    maxLife = durationSec,
+                    damagePerHit = damagePerHit
+                )
+            )
+            burstParticles(cx, cy, 14, StormCyan, 180f)
+        }
+        spawnDamageNumber(player.x, player.y - 44f, "PHÂN THÂN x$count!", StormCyan, true)
+    }
+
     private fun clearPools() {
         activeProjectiles.forEach { it.active = false; it.hitIds.clear(); projectilePool.release(it) }
         activeProjectiles.clear()
@@ -248,22 +295,21 @@ class GameEngine {
     fun triggerBasicAttack() {
         if (phase == GamePhase.DEFEAT || basicAttackCd > 0f) return
         basicAttackCd = 0.27f
-        val elem = currentProgress.primaryElement
         val aim = resolveAimDirection()
         val angle = atan2(aim.y, aim.x)
         player = player.copy(facingX = aim.x, facingY = aim.y, attackTimer = 0.22f)
 
-        activeSlashes.add(SlashArc(player.x + aim.x * 26f, player.y + aim.y * 26f, angle, 94f, elem.color, 0.2f, 0.2f))
-        applyAreaDamage(player.x + aim.x * 52f, player.y + aim.y * 52f, 100f, currentStats.attack, 40f, elem.color, 0f, elem, false)
-        spawnProjectile(true, player.x + aim.x * 26f, player.y + aim.y * 26f, aim.x * 540f, aim.y * 540f, 12f, currentStats.attack * 0.56f, 0.44f, elem.color, false, false, 0f, elem)
-        player = player.copy(energy = (player.energy + 5f).coerceAtMost(player.maxEnergy))
+        activeSlashes.add(SlashArc(player.x + aim.x * 26f, player.y + aim.y * 26f, angle, 96f, IceWhite, 0.2f, 0.2f))
+        applyAreaDamage(player.x + aim.x * 54f, player.y + aim.y * 54f, 102f, currentStats.attack, 42f, IceWhite, 0f, null)
+        spawnProjectile(true, player.x + aim.x * 26f, player.y + aim.y * 26f, aim.x * 540f, aim.y * 540f, 11f, currentStats.attack * 0.50f, 0.40f, IceWhite, false, false, 0f, 18f, 0f, 0f, null)
+        player = player.copy(energy = (player.energy + 6f).coerceAtMost(player.maxEnergy))
     }
 
     fun triggerDash() {
         if (phase == GamePhase.DEFEAT) return
         val dashed = playerController.startDash(player, moveInput) ?: return
         player = dashed
-        burstParticles(player.x, player.y, 10, currentProgress.primaryElement.color, 160f)
+        burstParticles(player.x, player.y, 10, IceWhite, 160f)
     }
 
     fun triggerSkill(slot: Int) {
@@ -271,15 +317,21 @@ class GameEngine {
         val aim = resolveAimDirection()
         val updated = skillSystem.tryCastSkill(
             slot = slot, progress = currentProgress, stats = currentStats, player = player, aimDir = aim,
-            spawnProjectile = { x, y, vx, vy, r, dmg, life, color, pierce, crescent, stun, elem ->
-                spawnProjectile(true, x, y, vx, vy, r, dmg, life, color, pierce, crescent, stun, elem)
+            spawnProjectile = { x, y, vx, vy, r, dmg, life, color, pierce, crescent, stun, kb, slow, blind, elem ->
+                spawnProjectile(true, x, y, vx, vy, r, dmg, life, color, pierce, crescent, stun, kb, slow, blind, elem)
             },
             spawnSlash = { x, y, angle, r, color ->
                 activeSlashes.add(SlashArc(x, y, angle, r, color, 0.28f, 0.28f))
             },
-            onAreaDamage = { cx, cy, r, dmg, kb, color, heal, elem, isUlt3 ->
-                applyAreaDamage(cx, cy, r, dmg, kb, color, heal, elem, isUlt3)
+            onAreaDamage = { cx, cy, r, dmg, kb, color, heal, elem, rootSec, slowSec, blindSec ->
+                applyAreaDamage(cx, cy, r, dmg, kb, color, heal, elem, rootSec, slowSec, blindSec)
             },
+            onSpawnZone = { name, x, y, radius, color, life, dotDmg, slowSec, rootSec ->
+                if (activeElementZones.size < 12) {
+                    activeElementZones.add(ElementZone(nextZoneId++, name, x, y, radius, color, life, life, dotDmg, 0.35f, slowSec, rootSec))
+                }
+            },
+            onSpawnClones = { count, dur, dmg -> spawnShadowClones(count, dur, dmg) },
             onBurstParticles = { x, y, count, color, speed -> burstParticles(x, y, count, color, speed) },
             onScreenShake = { shakeIntensity = maxOf(shakeIntensity, it) }
         )
@@ -315,12 +367,12 @@ class GameEngine {
 
         skillSystem.tick(dt)
         player = player.copy(energy = (player.energy + currentStats.energyRegen * dt).coerceAtMost(player.maxEnergy))
-
         player = playerController.updateMovement(player, moveInput, currentStats.moveSpeed, dt, worldWidth, worldHeight)
 
         val lerp = (dt * 7.5f).coerceIn(0f, 1f)
         cameraX += (player.x - cameraX) * lerp
         cameraY += (player.y - cameraY) * lerp
+        cameraZoom += (targetZoom - cameraZoom) * (dt * 9f).coerceIn(0f, 1f)
 
         val region = GameCatalog.getRegionAt(player.x, player.y)
         if (region.id != lastRegionId) {
@@ -378,6 +430,7 @@ class GameEngine {
             } else campRespawnTimers.remove(camp.id)
         }
 
+        updateClones(dt)
         updateElementZones(dt)
         updateEnemies(dt)
         updateProjectiles(dt)
@@ -387,26 +440,78 @@ class GameEngine {
         updateDamageNumbers(dt)
 
         val activeBoss = activeEnemies.firstOrNull {
-            (it.kind == EnemyKind.BOSS || it.isElite) && hypot(it.x - player.x, it.y - player.y) < 760f
+            (it.kind == EnemyKind.BOSS || it.isElite) && hypot(it.x - player.x, it.y - player.y) < 880f
         }
         phase = if (activeBoss != null) GamePhase.BOSS_FIGHT else GamePhase.EXPLORING
         return snapshot()
     }
 
+    private fun updateClones(dt: Float) {
+        val iter = activeClones.iterator()
+        while (iter.hasNext()) {
+            val c = iter.next()
+            c.life -= dt
+            c.animTime += dt * 7f
+            c.attackCooldown = (c.attackCooldown - dt).coerceAtLeast(0f)
+            c.attackAnimTimer = (c.attackAnimTimer - dt).coerceAtLeast(0f)
+            if (c.life <= 0f) {
+                burstParticles(c.x, c.y, 12, StormCyan, 160f)
+                iter.remove()
+                continue
+            }
+
+            // Seek nearest alive enemy near player or clone
+            val target = activeEnemies
+                .filter { it.hp > 0f && hypot(it.x - player.x, it.y - player.y) < 560f }
+                .minByOrNull { hypot(it.x - c.x, it.y - c.y) }
+
+            if (target != null) {
+                val dx = target.x - c.x
+                val dy = target.y - c.y
+                val dist = hypot(dx, dy).coerceAtLeast(1f)
+                c.facingX = if (dx >= 0f) 1f else -1f
+                if (dist > target.radius + 36f) {
+                    val spd = 290f
+                    c.x = (c.x + (dx / dist) * spd * dt).coerceIn(70f, worldWidth - 70f)
+                    c.y = (c.y + (dy / dist) * spd * dt).coerceIn(80f, worldHeight - 70f)
+                } else if (c.attackCooldown <= 0f) {
+                    c.attackCooldown = 0.58f
+                    c.attackAnimTimer = 0.22f
+                    val angle = atan2(dy, dx)
+                    activeSlashes.add(SlashArc(c.x + (dx / dist) * 20f, c.y + (dy / dist) * 20f, angle, 68f, StormCyan, 0.18f, 0.18f))
+                    damageEnemy(target, c.damagePerHit, StormCyan, 24f, 0f, null)
+                }
+            } else {
+                // Orbit/follow smoothly near player
+                val offsetAngle = c.id * 2.4f
+                val gx = player.x + cos(offsetAngle) * 68f
+                val gy = player.y + sin(offsetAngle) * 68f
+                val dx = gx - c.x; val dy = gy - c.y
+                val dist = hypot(dx, dy)
+                if (dist > 14f) {
+                    c.x += (dx / dist) * 240f * dt
+                    c.y += (dy / dist) * 240f * dt
+                    c.facingX = if (dx >= 0f) 1f else -1f
+                }
+            }
+        }
+    }
+
     /**
-     * Cơ chế Ấn & Phản ứng Ngũ Hành:
-     * - 2 Ấn khác hệ (hoặc Kim+Kim) -> phản ứng 2 hệ ngay
-     * - ULT kích hoạt phản ứng 3 hệ cực mạnh với 3 Ấn (hoặc bộ hệ người chơi trang bị)
+     * Phản ứng Ngũ Hành tự nhiên khi phối hợp bất kỳ chiêu nào:
+     * - 2 Ấn khác hệ (hoặc Kim+Kim) -> Phản ứng 2 hệ ngay & giữ cộng hưởng 5.5s.
+     * - Nếu thêm hệ thứ 3 khác biệt trong 5.5s -> Bùng nổ phản ứng 3 hệ cực mạnh!
      */
-    private fun applyElementMark(enemy: EnemyEntity, element: ElementType, isUltimate3Trigger: Boolean) {
-        if (isUltimate3Trigger) {
-            val trio = linkedSetOf<ElementType>()
-            trio.add(element)
-            trio.addAll(enemy.marks)
-            trio.add(currentProgress.primaryElement)
-            currentProgress.slotElements.values.forEach { if (trio.size < 3) trio.add(it) }
+    private fun applyElementMark(enemy: EnemyEntity, element: ElementType) {
+        if (enemy.chainTimer > 0f && enemy.chainElements.size >= 2 && element !in enemy.chainElements) {
+            val trio = linkedSetOf<ElementType>().apply {
+                addAll(enemy.chainElements)
+                add(element)
+            }
             val rx3 = ElementSystem.resolveReaction3(trio)
             enemy.marks.clear()
+            enemy.chainElements.clear()
+            enemy.chainTimer = 0f
             triggerReactionEffect(enemy, rx3)
             return
         }
@@ -420,6 +525,10 @@ class GameEngine {
         val rx2 = ElementSystem.resolveReaction2(existing, element)
         if (rx2 != null) {
             enemy.marks.clear()
+            enemy.chainElements.clear()
+            enemy.chainElements.add(existing)
+            enemy.chainElements.add(element)
+            enemy.chainTimer = 5.5f
             triggerReactionEffect(enemy, rx2)
         } else {
             if (enemy.marks.size >= 2) enemy.marks.removeAt(0)
@@ -451,18 +560,12 @@ class GameEngine {
             player = player.copy(energy = (player.energy + 18f).coerceAtMost(player.maxEnergy))
         }
 
-        // Spawn elemental ground hazard zone
-        if (rx.zoneRadius > 0f && activeElementZones.size < 10) {
+        if (rx.zoneRadius > 0f && activeElementZones.size < 12) {
             activeElementZones.add(
                 ElementZone(
-                    id = nextZoneId++,
-                    name = rx.name,
-                    x = enemy.x,
-                    y = enemy.y,
-                    radius = rx.zoneRadius,
-                    color = rx.color,
-                    life = rx.zoneDuration,
-                    maxLife = rx.zoneDuration,
+                    id = nextZoneId++, name = rx.name,
+                    x = enemy.x, y = enemy.y, radius = rx.zoneRadius,
+                    color = rx.color, life = rx.zoneDuration, maxLife = rx.zoneDuration,
                     dotDamage = currentStats.attack * rx.zoneDotMult,
                     slowSec = if (rx.slowSec > 0f) 0.9f else 0f,
                     rootSec = if (rx.rootSec > 0f) 0.5f else 0f
@@ -473,14 +576,12 @@ class GameEngine {
         burstParticles(enemy.x, enemy.y, if (rx.isUltimate3) 34 else 16, rx.color, if (rx.isUltimate3) 310f else 220f)
         shakeIntensity = maxOf(shakeIntensity, if (rx.isUltimate3) 12f else 5.5f)
         spawnDamageNumber(
-            enemy.x,
-            enemy.y - enemy.radius - 26f,
+            enemy.x, enemy.y - enemy.radius - 26f,
             if (rx.isUltimate3) "★ ${rx.name.uppercase()}!" else rx.name.uppercase(),
-            rx.color,
-            true
+            rx.color, true
         )
         if (rx.isUltimate3) {
-            showBanner("NGŨ HÀNH HỢP KÍCH: ${rx.name.uppercase()} (${rx.effectSummary})", 2.4f)
+            showBanner("HỢP KÍCH 3 HỆ: ${rx.name.uppercase()} (${rx.effectSummary})", 2.4f)
         }
     }
 
@@ -515,11 +616,22 @@ class GameEngine {
                 iter.remove()
                 continue
             }
+
+            // Skip distant regular enemies for crisp 60 FPS on the 10x map
+            val dx = player.x - e.x; val dy = player.y - e.y
+            val dist = hypot(dx, dy).coerceAtLeast(1f)
+            val isImportant = e.kind == EnemyKind.BOSS || e.isElite
+            if (!isImportant && dist > 1700f) continue
+
             e.animTime += dt * 4.5f
             e.hitFlashTimer = (e.hitFlashTimer - dt).coerceAtLeast(0f)
             e.rootTimer = (e.rootTimer - dt).coerceAtLeast(0f)
             e.slowTimer = (e.slowTimer - dt).coerceAtLeast(0f)
             e.blindTimer = (e.blindTimer - dt).coerceAtLeast(0f)
+            if (e.chainTimer > 0f) {
+                e.chainTimer -= dt
+                if (e.chainTimer <= 0f) e.chainElements.clear()
+            }
 
             val moveMult = when {
                 e.rootTimer > 0f -> 0f
@@ -527,12 +639,12 @@ class GameEngine {
                 else -> 1f
             }
 
-            if (e.kind == EnemyKind.BOSS || e.isElite) {
+            if (isImportant) {
                 bossAI.updateBoss(
                     boss = e, player = player, dt = dt * moveMult.coerceAtLeast(0.2f),
                     worldWidth = worldWidth, worldHeight = worldHeight,
                     onSpawnProjectile = { x, y, vx, vy, r, dmg, life, color ->
-                        if (e.blindTimer <= 0f) spawnProjectile(false, x, y, vx, vy, r, dmg, life, color, false, false, 0f, null)
+                        if (e.blindTimer <= 0f) spawnProjectile(false, x, y, vx, vy, r, dmg, life, color, false, false, 0f, 0f, 0f, 0f, null)
                     },
                     onSpawnTelegraph = { if (e.blindTimer <= 0f) activeTelegraphs.add(it) },
                     onBurstParticles = { x, y, cnt, color, speed -> burstParticles(x, y, cnt, color, speed) },
@@ -543,9 +655,7 @@ class GameEngine {
                 )
             } else {
                 if (e.stunTimer > 0f) { e.stunTimer -= dt; continue }
-                val dx = player.x - e.x; val dy = player.y - e.y
-                val dist = hypot(dx, dy).coerceAtLeast(1f)
-                if (dist > 430f) {
+                if (dist > 450f) {
                     val hdx = e.homeX - e.x; val hdy = e.homeY - e.y
                     val hDist = hypot(hdx, hdy)
                     if (hDist > 130f) {
@@ -608,7 +718,9 @@ class GameEngine {
                     for (enemy in activeEnemies) {
                         if (enemy.hp <= 0f || enemy.id in p.hitIds) continue
                         if (hypot(enemy.x - p.x, enemy.y - p.y) <= enemy.radius + p.radius) {
-                            damageEnemy(enemy, p.damage, p.color, 20f, p.stunSec, p.element, false)
+                            if (p.slowSec > 0f) enemy.slowTimer = maxOf(enemy.slowTimer, p.slowSec)
+                            if (p.blindSec > 0f) enemy.blindTimer = maxOf(enemy.blindTimer, p.blindSec)
+                            damageEnemy(enemy, p.damage, p.color, p.knockback, p.stunSec, p.element)
                             p.hitIds.add(enemy.id)
                             if (!p.pierce) { remove = true; break }
                         }
@@ -653,13 +765,16 @@ class GameEngine {
     private fun applyAreaDamage(
         cx: Float, cy: Float, radius: Float, baseDamage: Float,
         knockback: Float, color: Color, extraLifeSteal: Float,
-        element: ElementType, isUltimate3Trigger: Boolean
+        element: ElementType?, rootSec: Float = 0f, slowSec: Float = 0f, blindSec: Float = 0f
     ) {
         var totalDealt = 0f
         for (enemy in activeEnemies) {
             if (enemy.hp <= 0f) continue
             if (hypot(enemy.x - cx, enemy.y - cy) <= radius + enemy.radius) {
-                totalDealt += damageEnemy(enemy, baseDamage, color, knockback, 0f, element, isUltimate3Trigger)
+                if (rootSec > 0f && enemy.kind != EnemyKind.BOSS) enemy.rootTimer = maxOf(enemy.rootTimer, rootSec)
+                if (slowSec > 0f) enemy.slowTimer = maxOf(enemy.slowTimer, slowSec)
+                if (blindSec > 0f) enemy.blindTimer = maxOf(enemy.blindTimer, blindSec)
+                totalDealt += damageEnemy(enemy, baseDamage, color, knockback, 0f, element)
             }
         }
         val stealPct = extraLifeSteal + currentStats.lifeSteal
@@ -672,7 +787,7 @@ class GameEngine {
 
     private fun damageEnemy(
         enemy: EnemyEntity, baseDamage: Float, color: Color,
-        knockback: Float, stunSec: Float, element: ElementType?, isUltimate3Trigger: Boolean
+        knockback: Float, stunSec: Float, element: ElementType?
     ): Float {
         val isCrit = Random.nextFloat() < currentStats.critChance
         val finalDmg = baseDamage * (if (isCrit) 1.75f else 1f) * (0.94f + Random.nextFloat() * 0.12f)
@@ -696,7 +811,7 @@ class GameEngine {
         )
 
         if (element != null && enemy.hp > 0f) {
-            applyElementMark(enemy, element, isUltimate3Trigger)
+            applyElementMark(enemy, element)
         }
         return finalDmg
     }
@@ -717,19 +832,22 @@ class GameEngine {
     private fun spawnProjectile(
         fromPlayer: Boolean, x: Float, y: Float, vx: Float, vy: Float,
         radius: Float, damage: Float, life: Float, color: Color,
-        pierce: Boolean, isCrescent: Boolean, stunSec: Float, element: ElementType?
+        pierce: Boolean, isCrescent: Boolean, stunSec: Float,
+        knockback: Float, slowSec: Float, blindSec: Float, element: ElementType?
     ) {
         val p = projectilePool.obtain()
         p.active = true; p.fromPlayer = fromPlayer
         p.x = x; p.y = y; p.vx = vx; p.vy = vy
         p.radius = radius; p.damage = damage; p.life = life
         p.color = color; p.pierce = pierce; p.hitIds.clear()
-        p.isCrescent = isCrescent; p.stunSec = stunSec; p.element = element
+        p.isCrescent = isCrescent; p.stunSec = stunSec
+        p.knockback = knockback; p.slowSec = slowSec; p.blindSec = blindSec
+        p.element = element
         activeProjectiles.add(p)
     }
 
     private fun burstParticles(x: Float, y: Float, count: Int, color: Color, speed: Float) {
-        if (activeParticles.size > 160) return
+        if (activeParticles.size > 180) return
         repeat(count) {
             val pt = particlePool.obtain()
             val a = Random.nextFloat() * (Math.PI * 2f).toFloat()
@@ -741,7 +859,7 @@ class GameEngine {
     }
 
     private fun spawnDamageNumber(x: Float, y: Float, text: String, color: Color, isCrit: Boolean) {
-        if (activeDamageNumbers.size > 44) return
+        if (activeDamageNumbers.size > 48) return
         val dn = damagePool.obtain()
         dn.active = true; dn.x = x; dn.y = y; dn.vy = if (isCrit) -85f else -58f
         dn.text = text; dn.color = color; dn.isCrit = isCrit; dn.maxLife = 0.85f; dn.life = dn.maxLife
@@ -780,7 +898,7 @@ class GameEngine {
     fun snapshot(): WorldRenderSnapshot {
         val region = GameCatalog.getRegionAt(player.x, player.y)
         val focusedBoss = activeEnemies
-            .filter { (it.kind == EnemyKind.BOSS || it.isElite) && hypot(it.x - player.x, it.y - player.y) < 760f }
+            .filter { (it.kind == EnemyKind.BOSS || it.isElite) && hypot(it.x - player.x, it.y - player.y) < 880f }
             .minByOrNull { hypot(it.x - player.x, it.y - player.y) }
             ?.let { boss -> boss.copy(marks = boss.marks.toMutableList()) }
 
@@ -789,13 +907,15 @@ class GameEngine {
         }
         return WorldRenderSnapshot(
             worldWidth = worldWidth, worldHeight = worldHeight,
-            cameraX = cameraX, cameraY = cameraY,
+            cameraX = cameraX, cameraY = cameraY, cameraZoom = cameraZoom,
             regionName = region.name, regionSubtitle = region.subtitle, theme = region.theme,
             phase = phase, alertBannerText = alertBannerText, elapsedSec = elapsedSec,
             shakeIntensity = shakeIntensity, player = player,
+            clones = activeClones.map { it.copy() },
             playerLevel = currentProgress.level, playerXp = currentProgress.xp,
             playerXpToNext = currentProgress.xpToNextLevel, playerGold = currentProgress.gold,
-            primaryElement = currentProgress.primaryElement, slotElements = currentProgress.slotElements,
+            unlockedSkillSlots = currentProgress.unlockedSkillSlots,
+            equippedSkillIds = currentProgress.equippedSkills.toMap(),
             enemies = activeEnemies.map { it.copy(marks = it.marks.toMutableList()) },
             focusedBoss = focusedBoss,
             savePoints = GameCatalog.savePoints, unlockedSavePoints = unlockedSavePoints.toSet(),

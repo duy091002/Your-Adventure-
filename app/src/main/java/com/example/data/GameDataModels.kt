@@ -3,9 +3,9 @@ package com.example.data
 import androidx.compose.ui.graphics.Color
 
 enum class SkillBranch(val displayName: String) {
-    OFFENSE("Tấn Công"),
-    DEFENSE("Phòng Thủ"),
-    SUPPORT("Hỗ Trợ")
+    ELEMENTAL("Ngũ Hành"),
+    TECHNIQUE("Võ Kỹ"),
+    PASSIVE("Nội Tại")
 }
 
 enum class SkillType {
@@ -109,7 +109,8 @@ data class SkillNodeData(
     val cooldownSec: Float = 0f,
     val basePower: Float = 1f,
     val powerPerLevel: Float = 0.25f,
-    val activeSlotIndex: Int? = null
+    val element: ElementType? = null,
+    val shortLabel: String = ""
 )
 
 data class BossData(
@@ -174,7 +175,7 @@ data class PlayerStats(
 data class PlayerProgress(
     val level: Int = 1,
     val xp: Int = 0,
-    val skillPoints: Int = 2,
+    val skillPoints: Int = 0,
     val gold: Int = 260,
     val materials: Map<MaterialType, Int> = mapOf(
         MaterialType.IRON_SHARD to 8,
@@ -182,18 +183,8 @@ data class PlayerProgress(
         MaterialType.EMBER_HEART to 1,
         MaterialType.ASTRAL_DUST to 0
     ),
-    val skillLevels: Map<String, Int> = mapOf(
-        "off_storm_slash" to 1,
-        "sup_thunder_step" to 1,
-        "def_jade_guard" to 1,
-        "off_astral_tempest" to 1
-    ),
-    val equippedSkills: Map<Int, String> = mapOf(
-        0 to "off_storm_slash",
-        1 to "def_jade_guard",
-        2 to "sup_thunder_step",
-        3 to "off_astral_tempest"
-    ),
+    val skillLevels: Map<String, Int> = emptyMap(),
+    val equippedSkills: Map<Int, String> = emptyMap(),
     val ownedEquipment: List<OwnedEquipment> = listOf(
         OwnedEquipment("wpn_iron_katana", 0),
         OwnedEquipment("arm_wanderer_cloak", 0)
@@ -206,16 +197,12 @@ data class PlayerProgress(
     // Open world save point & discovered shrines
     val lastSavePointId: String = "sp_start",
     val unlockedSavePoints: Set<String> = setOf("sp_start"),
-    val defeatedTriggers: Set<String> = emptySet(),
-    // Five Elements (Ngũ Hành) loadout
-    val primaryElement: ElementType = ElementType.KIM,
-    val slotElements: Map<Int, ElementType> = mapOf(
-        0 to ElementType.KIM,
-        1 to ElementType.MOC,
-        2 to ElementType.HOA,
-        3 to ElementType.THUY
-    )
+    val defeatedTriggers: Set<String> = emptySet()
 ) {
     val xpToNextLevel: Int
-        get() = 100 + (level - 1) * 75
+        get() = 80 + (level - 1) * 65
+
+    // Lv.1 starts with basic attack only (0 slots). Lv.2 -> 1, Lv.3 -> 2, Lv.4 -> 3, Lv.5+ -> 4 independent slots.
+    val unlockedSkillSlots: Int
+        get() = (level - 1).coerceIn(0, 4)
 }

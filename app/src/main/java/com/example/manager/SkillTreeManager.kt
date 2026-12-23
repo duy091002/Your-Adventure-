@@ -7,8 +7,10 @@ import com.example.data.SkillNodeData
 import com.example.data.SkillType
 
 /**
- * Quản lý cây kỹ năng 3 nhánh (Tấn Công / Phòng Thủ / Hỗ Trợ):
- * kiểm tra node điều kiện, mở khóa, nâng cấp, gắn kỹ năng chủ động và cộng chỉ số bị động.
+ * Quản lý cây kỹ năng độc lập cân bằng:
+ * - Lv.1 bắt đầu chỉ có đánh thường (0 ô kỹ năng mở, 0 điểm KN).
+ * - Lên cấp mở dần 4 ô độc lập (Lv.2 → Ô 1, Lv.3 → Ô 2, Lv.4 → Ô 3, Lv.5+ → Ô 4).
+ * - Mọi kỹ năng chủ động (Ngũ Hành, Phân Thân, Võ Kỹ) đều có thể học và gắn tự do vào bất kỳ ô nào đã mở!
  */
 object SkillTreeManager {
 
@@ -32,8 +34,11 @@ object SkillTreeManager {
             put(nodeId, currentLvl + 1)
         }
         val newEquipped = progress.equippedSkills.toMutableMap()
-        if (node.type == SkillType.ACTIVE && node.activeSlotIndex != null && currentLvl == 0) {
-            newEquipped[node.activeSlotIndex] = node.id
+        if (node.type == SkillType.ACTIVE && currentLvl == 0 && node.id !in newEquipped.values) {
+            val openSlot = (0 until progress.unlockedSkillSlots).firstOrNull { it !in newEquipped }
+            if (openSlot != null) {
+                newEquipped[openSlot] = node.id
+            }
         }
         return progress.copy(
             skillPoints = progress.skillPoints - 1,
@@ -42,13 +47,27 @@ object SkillTreeManager {
         )
     }
 
-    fun equipActiveSkill(progress: PlayerProgress, nodeId: String): PlayerProgress {
+    fun equipActiveSkill(progress: PlayerProgress, nodeId: String, targetSlot: Int): PlayerProgress {
         val node = GameCatalog.getSkillById(nodeId) ?: return progress
-        if (node.type != SkillType.ACTIVE || node.activeSlotIndex == null) return progress
+        if (node.type != SkillType.ACTIVE) return progress
         if (!isUnlocked(progress, node)) return progress
-        val newEquipped = progress.equippedSkills.toMutableMap().apply {
-            put(node.activeSlotIndex, node.id)
+        if (targetSlot < 0 || targetSlot >= progress.unlockedSkillSlots) return progress
+
+        val newEquipped = progress.equippedSkills.toMutableMap()
+        // If this skill is already in another slot, swap cleanly so no duplicate clutter
+        val previousSlot = newEquipped.entries.firstOrNull { it.value == nodeId }?.key
+        val occupant = newEquipped[targetSlot]
+        if (previousSlot != null && previousSlot != targetSlot) {
+            if (occupant != null) newEquipped[previousSlot] = occupant
+            else newEquipped.remove(previousSlot)
         }
+        newEquipped[targetSlot] = nodeId
+        return progress.copy(equippedSkills = newEquipped)
+    }
+
+    fun unequipSlot(progress: PlayerProgress, targetSlot: Int): PlayerProgress {
+        if (targetSlot !in progress.equippedSkills) return progress
+        val newEquipped = progress.equippedSkills.toMutableMap().apply { remove(targetSlot) }
         return progress.copy(equippedSkills = newEquipped)
     }
 
@@ -62,15 +81,14 @@ object SkillTreeManager {
         val lvlBonus = (progress.level - 1)
         var maxHp = 520f + lvlBonus * 55f
         var maxEnergy = 100f + lvlBonus * 6f
-        var energyRegen = 11f
-        var atk = 28f + lvlBonus * 6f
+        var energyRegen = 12f
+        var atk = 30f + lvlBonus * 6f
         var def = 8f + lvlBonus * 2f
         var crit = 0.08f
-        var moveSpeed = 248f
+        var moveSpeed = 256f
         var cdr = 0f
         var lifeSteal = 0f
 
-        // Cộng chỉ số từ trang bị Blacksmith
         val eqBonus = EquipmentSystem.computeEquipmentBonuses(progress)
         atk += eqBonus.atk
         def += eqBonus.def
@@ -78,24 +96,21 @@ object SkillTreeManager {
         crit += eqBonus.crit
         moveSpeed += eqBonus.speed
 
-        // Cộng chỉ số bị động từ Skill Tree
         var atkPctBonus = 0f
         progress.skillLevels.forEach { (id, level) ->
             if (level <= 0) return@forEach
             val node = GameCatalog.getSkillById(id) ?: return@forEach
             val power = node.basePower + (level - 1) * node.powerPerLevel
             when (id) {
-                "off_sharp_edge" -> atkPctBonus += power
-                "off_crit_instinct" -> crit += power
-                "def_iron_body" -> maxHp += power
-                "def_stone_skin" -> def += power
-                "def_blood_oath" -> lifeSteal += power
-                "sup_swift_wind" -> moveSpeed += power
-                "sup_flow_qi" -> {
+                "pas_sharp_edge" -> atkPctBonus += power
+                "pas_crit_eye" -> crit += power
+                "pas_iron_body" -> maxHp += power
+                "pas_swift_wind" -> moveSpeed += power
+                "pas_flow_qi" -> {
                     maxEnergy += power
-                    energyRegen += level * 2.2f
+                    energyRegen += level * 2.4f
                 }
-                "sup_cooldown_master" -> cdr += power
+                "pas_cdr" -> cdr += power
             }
         }
         atk *= (1f + atkPctBonus)
@@ -107,7 +122,7 @@ object SkillTreeManager {
             attack = atk,
             defense = def,
             critChance = crit.coerceIn(0f, 0.75f),
-            moveSpeed = moveSpeed.coerceIn(200f, 380f),
+            moveSpeed = moveSpeed.coerceIn(200f, 395f),
             cooldownReduction = cdr.coerceIn(0f, 0.45f),
             lifeSteal = lifeSteal.coerceIn(0f, 0.30f)
         )

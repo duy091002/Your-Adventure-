@@ -22,12 +22,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.BookmarkAdded
 import androidx.compose.material.icons.filled.DoubleArrow
 import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.Forest
+import androidx.compose.material.icons.filled.GroupAdd
+import androidx.compose.material.icons.filled.Landscape
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -42,11 +48,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.ElementType
+import com.example.data.GameCatalog
 import com.example.data.PlayerProgress
+import com.example.data.SkillNodeData
 import com.example.engine.GamePhase
 import com.example.engine.WorldRenderSnapshot
 import com.example.ui.components.ActionSkillButton
@@ -76,11 +87,7 @@ fun BattleScreen(
     onOpenSubmenu: (GameScreen) -> Unit
 ) {
     BackHandler {
-        if (snapshot.phase == GamePhase.DEFEAT) {
-            onExitToHome()
-        } else {
-            viewModel.togglePause()
-        }
+        if (snapshot.phase == GamePhase.DEFEAT) onExitToHome() else viewModel.togglePause()
     }
 
     LaunchedEffect(isPaused) {
@@ -95,10 +102,8 @@ fun BattleScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize().background(VoidNight)) {
-        // 1. Live Scrollable Open World Canvas (3600 x 2160)
         GameCanvas(snapshot = snapshot, modifier = Modifier.fillMaxSize())
 
-        // 2. HUD + Ergonomic Controls inside Safe Drawing Area
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -110,17 +115,16 @@ fun BattleScreen(
                 onSkillTreeClick = { onOpenSubmenu(GameScreen.SKILL_TREE) },
                 onBlacksmithClick = { onOpenSubmenu(GameScreen.BLACKSMITH) },
                 onPauseClick = { viewModel.togglePause() },
+                onZoomIn = { viewModel.onZoomIn() },
+                onZoomOut = { viewModel.onZoomOut() },
                 modifier = Modifier.align(Alignment.TopCenter)
             )
 
-            // Region / Ambush / Level-up Banner
             AnimatedVisibility(
                 visible = snapshot.alertBannerText.isNotEmpty() && !isPaused,
                 enter = fadeIn(),
                 exit = fadeOut(),
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 74.dp)
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 74.dp)
             ) {
                 Box(
                     modifier = Modifier
@@ -129,23 +133,15 @@ fun BattleScreen(
                         .border(1.5.dp, EmberGold, RoundedCornerShape(8.dp))
                         .padding(horizontal = 18.dp, vertical = 6.dp)
                 ) {
-                    Text(
-                        text = snapshot.alertBannerText,
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = EmberGold,
-                        fontSize = 14.sp
-                    )
+                    Text(snapshot.alertBannerText, style = MaterialTheme.typography.headlineMedium, color = EmberGold, fontSize = 13.sp)
                 }
             }
 
-            // Contextual Save Point button (appears cleanly above bottom-center when standing near a shrine)
             AnimatedVisibility(
                 visible = snapshot.nearbySavePoint != null && snapshot.phase != GamePhase.DEFEAT && !isPaused,
                 enter = fadeIn(),
                 exit = fadeOut(),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 26.dp)
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp)
             ) {
                 Button(
                     onClick = { viewModel.saveAtNearbyCheckpoint() },
@@ -155,116 +151,65 @@ fun BattleScreen(
                 ) {
                     Icon(Icons.Filled.BookmarkAdded, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = "LƯU & HỒI (${snapshot.nearbySavePoint?.name ?: ""})",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontSize = 12.sp
-                    )
+                    Text("LƯU & HỒI (${snapshot.nearbySavePoint?.name ?: ""})", style = MaterialTheme.typography.labelLarge, fontSize = 12.sp)
                 }
             }
 
-            // Bottom-Left: Ergonomic Virtual Joystick
             VirtualJoystick(
                 onMoveChanged = { viewModel.setMoveInput(it) },
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 24.dp, bottom = 20.dp),
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 20.dp),
                 size = 128.dp
             )
 
-            // Bottom-Right: Mathematically spaced Wild Rift–style Radial Skill Arc tinted by Ngũ Hành
-            val primaryElem = snapshot.primaryElement
-            val e0 = snapshot.slotElements[0] ?: primaryElem
-            val e1 = snapshot.slotElements[1] ?: com.example.data.ElementType.MOC
-            val e2 = snapshot.slotElements[2] ?: com.example.data.ElementType.HOA
-            val e3 = snapshot.slotElements[3] ?: com.example.data.ElementType.THUY
+            // Bottom-Right: ĐÁNH + NÉ + 4 Independent Skill Slots (unlocked gradually from Lv.2 to Lv.5!)
+            val unlockedSlots = progress.unlockedSkillSlots
+            val slotOffsets = listOf(
+                (-109).dp to (-23).dp,  // Slot 0 (Lv.2)
+                (-79).dp to (-87).dp,   // Slot 1 (Lv.3)
+                (-19).dp to (-109).dp,  // Slot 2 (Lv.4)
+                (-146).dp to (-96).dp   // Slot 3 (Lv.5)
+            )
 
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = 18.dp, bottom = 14.dp)
-                    .size(width = 244.dp, height = 180.dp)
+                    .size(width = 246.dp, height = 184.dp)
             ) {
-                // ĐÁNH (Basic Attack) — gắn Ấn hệ chính
+                // ĐÁNH (Basic Attack — always available from Lv.1!)
                 ActionSkillButton(
-                    icon = Icons.Filled.Whatshot,
-                    label = primaryElem.shortName,
-                    accentColor = primaryElem.color,
+                    icon = Icons.Filled.FlashOn,
+                    label = "ĐÁNH",
+                    accentColor = IceWhite,
                     cooldownRemaining = 0f,
                     cooldownMax = 0f,
                     enabled = true,
                     size = 78.dp,
                     testTag = "btn_basic_attack",
                     onCast = { viewModel.onBasicAttack() },
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .offset(x = (-3).dp, y = (-3).dp)
+                    modifier = Modifier.align(Alignment.BottomEnd).offset(x = (-3).dp, y = (-3).dp)
                 )
 
-                // S1 — Gắn Ấn nhanh
-                ActionSkillButton(
-                    icon = Icons.Filled.FlashOn,
-                    label = "S1·${e0.shortName}",
-                    accentColor = e0.color,
-                    cooldownRemaining = snapshot.skillCooldowns[0] ?: 0f,
-                    cooldownMax = snapshot.skillMaxCooldowns[0] ?: 3.2f,
-                    enabled = snapshot.player.energy >= 18f,
-                    size = 54.dp,
-                    testTag = "btn_skill_1",
-                    onCast = { viewModel.onCastSkill(0) },
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .offset(x = (-109).dp, y = (-23).dp)
-                )
+                // 4 Balanced Independent Skill Slots (NO S1/S2/S3/ULT!)
+                for (slot in 0..3) {
+                    val (ox, oy) = slotOffsets[slot]
+                    val isSlotUnlocked = slot < unlockedSlots
+                    val skillId = if (isSlotUnlocked) progress.equippedSkills[slot] else null
+                    val node = skillId?.let { GameCatalog.getSkillById(it) }
 
-                // S2 — Khống chế / Hộ thể / Phản ứng
-                ActionSkillButton(
-                    icon = Icons.Filled.Shield,
-                    label = "S2·${e1.shortName}",
-                    accentColor = e1.color,
-                    cooldownRemaining = snapshot.skillCooldowns[1] ?: 0f,
-                    cooldownMax = snapshot.skillMaxCooldowns[1] ?: 6.5f,
-                    enabled = snapshot.player.energy >= 20f,
-                    size = 54.dp,
-                    testTag = "btn_skill_2",
-                    onCast = { viewModel.onCastSkill(1) },
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .offset(x = (-79).dp, y = (-87).dp)
-                )
-
-                // S3 — Tầm trung / Vùng phản ứng
-                ActionSkillButton(
-                    icon = Icons.Filled.Bolt,
-                    label = "S3·${e2.shortName}",
-                    accentColor = e2.color,
-                    cooldownRemaining = snapshot.skillCooldowns[2] ?: 0f,
-                    cooldownMax = snapshot.skillMaxCooldowns[2] ?: 4.6f,
-                    enabled = snapshot.player.energy >= 18f,
-                    size = 54.dp,
-                    testTag = "btn_skill_3",
-                    onCast = { viewModel.onCastSkill(2) },
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .offset(x = (-19).dp, y = (-109).dp)
-                )
-
-                // ULT — Hợp Kích 3 Hệ
-                ActionSkillButton(
-                    icon = Icons.Filled.AutoAwesome,
-                    label = "U·${e3.shortName}",
-                    accentColor = e3.color,
-                    cooldownRemaining = snapshot.skillCooldowns[3] ?: 0f,
-                    cooldownMax = snapshot.skillMaxCooldowns[3] ?: 10.5f,
-                    enabled = snapshot.player.energy >= 40f,
-                    size = 60.dp,
-                    testTag = "btn_skill_ult",
-                    isUltimate = true,
-                    onCast = { viewModel.onCastSkill(3) },
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .offset(x = (-144).dp, y = (-94).dp)
-                )
+                    IndependentSkillSlotButton(
+                        slot = slot,
+                        isSlotUnlocked = isSlotUnlocked,
+                        node = node,
+                        energy = snapshot.player.energy,
+                        cooldownRemaining = snapshot.skillCooldowns[slot] ?: 0f,
+                        cooldownMax = snapshot.skillMaxCooldowns[slot] ?: 4f,
+                        onCast = { viewModel.onCastSkill(slot) },
+                        onOpenSkillTree = { onOpenSubmenu(GameScreen.SKILL_TREE) },
+                        onLockedClick = { viewModel.showToast("Đạt Lv.${slot + 2} để mở ô kỹ năng này!") },
+                        modifier = Modifier.align(Alignment.BottomEnd).offset(x = ox, y = oy)
+                    )
+                }
 
                 // NÉ (Dash)
                 ActionSkillButton(
@@ -277,14 +222,11 @@ fun BattleScreen(
                     size = 50.dp,
                     testTag = "btn_dash",
                     onCast = { viewModel.onDash() },
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .offset(x = (-183).dp, y = (-17).dp)
+                    modifier = Modifier.align(Alignment.BottomEnd).offset(x = (-184).dp, y = (-17).dp)
                 )
             }
         }
 
-        // 3. Pause Menu Overlay
         if (isPaused) {
             OverlayModal(title = "TẠM DỪNG", accent = StormCyan) {
                 Button(
@@ -292,26 +234,21 @@ fun BattleScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = StormCyan, contentColor = VoidNight),
                     modifier = Modifier.fillMaxWidth().height(48.dp)
                 ) { Text("TIẾP TỤC PHIÊU LƯU", style = MaterialTheme.typography.labelLarge) }
-                OutlinedButton(
-                    onClick = onOpenWorldMap,
-                    modifier = Modifier.fillMaxWidth().height(44.dp)
-                ) { Text("BẢN ĐỒ & DỊCH CHUYỂN", style = MaterialTheme.typography.labelLarge) }
-                OutlinedButton(
-                    onClick = { onOpenSubmenu(GameScreen.SKILL_TREE) },
-                    modifier = Modifier.fillMaxWidth().height(44.dp)
-                ) { Text("CÂY KỸ NĂNG", style = MaterialTheme.typography.labelLarge) }
-                OutlinedButton(
-                    onClick = { onOpenSubmenu(GameScreen.BLACKSMITH) },
-                    modifier = Modifier.fillMaxWidth().height(44.dp)
-                ) { Text("LÒ RÈN THỢ RÈN", style = MaterialTheme.typography.labelLarge) }
-                OutlinedButton(
-                    onClick = onExitToHome,
-                    modifier = Modifier.fillMaxWidth().height(44.dp)
-                ) { Text("VỀ TRANG CHỦ", style = MaterialTheme.typography.labelLarge) }
+                OutlinedButton(onClick = onOpenWorldMap, modifier = Modifier.fillMaxWidth().height(44.dp)) {
+                    Text("BẢN ĐỒ & DỊCH CHUYỂN", style = MaterialTheme.typography.labelLarge)
+                }
+                OutlinedButton(onClick = { onOpenSubmenu(GameScreen.SKILL_TREE) }, modifier = Modifier.fillMaxWidth().height(44.dp)) {
+                    Text("CÂY KỸ NĂNG", style = MaterialTheme.typography.labelLarge)
+                }
+                OutlinedButton(onClick = { onOpenSubmenu(GameScreen.BLACKSMITH) }, modifier = Modifier.fillMaxWidth().height(44.dp)) {
+                    Text("LÒ RÈN THỢ RÈN", style = MaterialTheme.typography.labelLarge)
+                }
+                OutlinedButton(onClick = onExitToHome, modifier = Modifier.fillMaxWidth().height(44.dp)) {
+                    Text("VỀ TRANG CHỦ", style = MaterialTheme.typography.labelLarge)
+                }
             }
         }
 
-        // 4. Defeat Overlay (Respawn right at last Save Point!)
         if (snapshot.phase == GamePhase.DEFEAT) {
             OverlayModal(title = "ĐÃ NGÃ GỤC", accent = CrimsonHp) {
                 Text(
@@ -324,17 +261,94 @@ fun BattleScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = JadeEnergy, contentColor = VoidNight),
                     modifier = Modifier.fillMaxWidth().height(48.dp).testTag("btn_respawn_save")
                 ) { Text("HỒI SINH TẠI ĐIỂM LƯU", style = MaterialTheme.typography.labelLarge) }
-                OutlinedButton(
-                    onClick = { onOpenSubmenu(GameScreen.SKILL_TREE) },
-                    modifier = Modifier.fillMaxWidth().height(44.dp)
-                ) { Text("NÂNG CẤP KỸ NĂNG", style = MaterialTheme.typography.labelLarge) }
-                OutlinedButton(
-                    onClick = onExitToHome,
-                    modifier = Modifier.fillMaxWidth().height(44.dp)
-                ) { Text("VỀ TRANG CHỦ", style = MaterialTheme.typography.labelLarge) }
+                OutlinedButton(onClick = { onOpenSubmenu(GameScreen.SKILL_TREE) }, modifier = Modifier.fillMaxWidth().height(44.dp)) {
+                    Text("NÂNG CẤP KỸ NĂNG", style = MaterialTheme.typography.labelLarge)
+                }
+                OutlinedButton(onClick = onExitToHome, modifier = Modifier.fillMaxWidth().height(44.dp)) {
+                    Text("VỀ TRANG CHỦ", style = MaterialTheme.typography.labelLarge)
+                }
             }
         }
     }
+}
+
+@Composable
+private fun IndependentSkillSlotButton(
+    slot: Int,
+    isSlotUnlocked: Boolean,
+    node: SkillNodeData?,
+    energy: Float,
+    cooldownRemaining: Float,
+    cooldownMax: Float,
+    onCast: () -> Unit,
+    onOpenSkillTree: () -> Unit,
+    onLockedClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val size: Dp = 54.dp
+    if (!isSlotUnlocked) {
+        ActionSkillButton(
+            icon = Icons.Filled.Lock,
+            label = "LV.${slot + 2}",
+            accentColor = MistGray.copy(alpha = 0.55f),
+            cooldownRemaining = 0f,
+            cooldownMax = 0f,
+            enabled = true,
+            size = size,
+            testTag = "btn_skill_slot_locked_$slot",
+            onCast = onLockedClick,
+            modifier = modifier
+        )
+    } else if (node == null) {
+        ActionSkillButton(
+            icon = Icons.Filled.Add,
+            label = "GẮN",
+            accentColor = JadeEnergy,
+            cooldownRemaining = 0f,
+            cooldownMax = 0f,
+            enabled = true,
+            size = size,
+            testTag = "btn_skill_slot_empty_$slot",
+            onCast = onOpenSkillTree,
+            modifier = modifier
+        )
+    } else {
+        ActionSkillButton(
+            icon = skillIcon(node),
+            label = node.shortLabel.replace("\n", " "),
+            accentColor = skillColor(node),
+            cooldownRemaining = cooldownRemaining,
+            cooldownMax = cooldownMax,
+            enabled = energy >= node.energyCost,
+            size = size,
+            testTag = "btn_skill_slot_$slot",
+            onCast = onCast,
+            modifier = modifier
+        )
+    }
+}
+
+private fun skillIcon(node: SkillNodeData): ImageVector = when (node.id) {
+    "elem_hoa" -> Icons.Filled.Whatshot
+    "elem_thuy" -> Icons.Filled.WaterDrop
+    "elem_kim" -> Icons.Filled.Bolt
+    "elem_moc" -> Icons.Filled.Forest
+    "elem_tho" -> Icons.Filled.Landscape
+    "tech_shadow_clone" -> Icons.Filled.GroupAdd
+    "tech_crimson_wave" -> Icons.Filled.FlashOn
+    "tech_jade_guard" -> Icons.Filled.Shield
+    "tech_thunder_step" -> Icons.Filled.DoubleArrow
+    "tech_blade_storm" -> Icons.Filled.AutoAwesome
+    else -> Icons.Filled.Bolt
+}
+
+private fun skillColor(node: SkillNodeData): Color = node.element?.color ?: when (node.id) {
+    "tech_shadow_clone" -> StormCyan
+    "tech_crimson_wave" -> CrimsonHp
+    "tech_jade_guard" -> JadeEnergy
+    "tech_thunder_step" -> EmberGold
+    "tech_blade_storm" -> MysticViolet
+    else -> StormCyan
 }
 
 @Composable

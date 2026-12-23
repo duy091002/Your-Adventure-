@@ -59,6 +59,8 @@ fun CombatHud(
     onSkillTreeClick: () -> Unit,
     onBlacksmithClick: () -> Unit,
     onPauseClick: () -> Unit,
+    onZoomIn: () -> Unit = {},
+    onZoomOut: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val player = snapshot.player
@@ -230,67 +232,109 @@ fun CombatHud(
             }
         }
 
-        // TOP-RIGHT: Open-World Minimap (3600 x 2160) + Pause
-        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(
-                modifier = Modifier
-                    .size(width = 116.dp, height = 70.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(VoidNight.copy(alpha = 0.82f))
-                    .border(1.2.dp, StormCyan.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
-                    .semantics { contentDescription = "Bản đồ thế giới nhỏ" }
-            ) {
-                Canvas(modifier = Modifier.fillMaxSize().padding(3.dp)) {
-                    val sx = size.width / snapshot.worldWidth
-                    val sy = size.height / snapshot.worldHeight
+        // TOP-RIGHT: Open-World Minimap (11400 x 6840) + Pause + Zoom +/-
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 118.dp, height = 70.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(VoidNight.copy(alpha = 0.82f))
+                        .border(1.2.dp, StormCyan.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                        .semantics { contentDescription = "Bản đồ thế giới nhỏ" }
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize().padding(3.dp)) {
+                        val sx = size.width / snapshot.worldWidth
+                        val sy = size.height / snapshot.worldHeight
 
-                    // Subtle region grid lines
-                    drawLine(Color.White.copy(alpha = 0.12f), Offset(1200f * sx, 0f), Offset(1200f * sx, size.height), strokeWidth = 1f)
-                    drawLine(Color.White.copy(alpha = 0.12f), Offset(2400f * sx, 0f), Offset(2400f * sx, size.height), strokeWidth = 1f)
-                    drawLine(Color.White.copy(alpha = 0.12f), Offset(0f, 1080f * sy), Offset(size.width, 1080f * sy), strokeWidth = 1f)
+                        drawLine(Color.White.copy(alpha = 0.14f), Offset(3800f * sx, 0f), Offset(3800f * sx, size.height), strokeWidth = 1f)
+                        drawLine(Color.White.copy(alpha = 0.14f), Offset(7600f * sx, 0f), Offset(7600f * sx, size.height), strokeWidth = 1f)
+                        drawLine(Color.White.copy(alpha = 0.14f), Offset(0f, 3420f * sy), Offset(size.width, 3420f * sy), strokeWidth = 1f)
 
-                    // Save points (cyan/jade squares)
-                    snapshot.savePoints.forEach { sp ->
-                        val c = if (sp.id == snapshot.activeSavePointId) JadeEnergy
-                        else if (sp.id in snapshot.unlockedSavePoints) StormCyan else Color.White.copy(alpha = 0.45f)
-                        drawRect(color = c, topLeft = Offset(sp.x * sx - 3f, sp.y * sy - 3f), size = Size(6f, 6f))
-                    }
-
-                    // Elite / Boss ambush zones
-                    snapshot.triggers.forEach { tr ->
-                        if (tr.respawnCooldown <= 0f || tr.isActive) {
-                            val c = if (tr.def.kind == TriggerKind.BOSS) MysticViolet else EmberGold
-                            drawCircle(
-                                color = c,
-                                radius = if (tr.def.kind == TriggerKind.BOSS) 4.2.dp.toPx() else 2.8.dp.toPx(),
-                                center = Offset(tr.def.x * sx, tr.def.y * sy),
-                                style = Stroke(width = 1.5.dp.toPx())
-                            )
+                        snapshot.savePoints.forEach { sp ->
+                            val c = if (sp.id == snapshot.activeSavePointId) JadeEnergy
+                            else if (sp.id in snapshot.unlockedSavePoints) StormCyan else Color.White.copy(alpha = 0.45f)
+                            drawRect(color = c, topLeft = Offset(sp.x * sx - 2.5f, sp.y * sy - 2.5f), size = Size(5f, 5f))
                         }
-                    }
 
-                    // Nearby monsters
-                    snapshot.enemies.forEach { e ->
-                        if (e.kind != EnemyKind.BOSS && !e.isElite) {
-                            drawCircle(color = CrimsonHp.copy(alpha = 0.75f), radius = 1.4.dp.toPx(), center = Offset(e.x * sx, e.y * sy))
+                        snapshot.triggers.forEach { tr ->
+                            if (tr.respawnCooldown <= 0f || tr.isActive) {
+                                val c = if (tr.def.kind == TriggerKind.BOSS) MysticViolet else EmberGold
+                                drawCircle(
+                                    color = c,
+                                    radius = if (tr.def.kind == TriggerKind.BOSS) 4.dp.toPx() else 2.6.dp.toPx(),
+                                    center = Offset(tr.def.x * sx, tr.def.y * sy),
+                                    style = Stroke(width = 1.4.dp.toPx())
+                                )
+                            }
                         }
-                    }
 
-                    // Player dot
-                    drawCircle(color = Color.White, radius = 3.2.dp.toPx(), center = Offset(player.x * sx, player.y * sy))
-                    drawCircle(color = StormCyan, radius = 2.1.dp.toPx(), center = Offset(player.x * sx, player.y * sy))
+                        snapshot.enemies.forEach { e ->
+                            if (e.kind != EnemyKind.BOSS && !e.isElite) {
+                                drawCircle(color = CrimsonHp.copy(alpha = 0.7f), radius = 1.1.dp.toPx(), center = Offset(e.x * sx, e.y * sy))
+                            }
+                        }
+
+                        snapshot.clones.forEach { cl ->
+                            drawCircle(color = StormCyan, radius = 1.8.dp.toPx(), center = Offset(cl.x * sx, cl.y * sy))
+                        }
+
+                        drawCircle(color = Color.White, radius = 3.2.dp.toPx(), center = Offset(player.x * sx, player.y * sy))
+                        drawCircle(color = StormCyan, radius = 2.0.dp.toPx(), center = Offset(player.x * sx, player.y * sy))
+                    }
+                }
+
+                IconButton(
+                    onClick = onPauseClick,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(VoidNight.copy(alpha = 0.78f))
+                        .border(1.dp, PanelBorder, RoundedCornerShape(10.dp))
+                        .testTag("pause_button")
+                ) {
+                    Icon(Icons.Filled.Pause, contentDescription = "Tạm dừng", tint = Color.White, modifier = Modifier.size(22.dp))
                 }
             }
 
-            IconButton(
-                onClick = onPauseClick,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(VoidNight.copy(alpha = 0.78f))
-                    .border(1.dp, PanelBorder, RoundedCornerShape(10.dp))
-                    .testTag("pause_button")
+            // Zoom - / % / + Controls (48dp accessible touch targets)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Icon(Icons.Filled.Pause, contentDescription = "Tạm dừng", tint = Color.White, modifier = Modifier.size(22.dp))
+                IconButton(
+                    onClick = onZoomOut,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(VoidNight.copy(alpha = 0.78f))
+                        .border(1.dp, StormCyan.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                        .testTag("btn_zoom_out")
+                ) {
+                    Text("-", style = MaterialTheme.typography.headlineMedium, color = StormCyan, fontSize = 22.sp)
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(VoidNight.copy(alpha = 0.78f))
+                        .border(1.dp, PanelBorder, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "${(snapshot.cameraZoom * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        fontSize = 9.sp
+                    )
+                }
+                IconButton(
+                    onClick = onZoomIn,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(VoidNight.copy(alpha = 0.78f))
+                        .border(1.dp, StormCyan.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                        .testTag("btn_zoom_in")
+                ) {
+                    Text("+", style = MaterialTheme.typography.headlineMedium, color = StormCyan, fontSize = 20.sp)
+                }
             }
         }
     }

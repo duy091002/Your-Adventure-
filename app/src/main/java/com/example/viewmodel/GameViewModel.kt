@@ -148,6 +148,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun onBasicAttack() = engine.triggerBasicAttack()
     fun onDash() = engine.triggerDash()
     fun onCastSkill(slot: Int) = engine.triggerSkill(slot)
+    fun onZoomIn() {
+        engine.zoomIn()
+        _renderSnapshot.value = engine.snapshot()
+    }
+    fun onZoomOut() {
+        engine.zoomOut()
+        _renderSnapshot.value = engine.snapshot()
+    }
 
     fun upgradeSkill(nodeId: String) {
         val current = _progress.value
@@ -155,32 +163,26 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (updated != current) {
             applyProgress(updated)
             val nodeName = GameCatalog.getSkillById(nodeId)?.name ?: "Kỹ năng"
-            showToast("Đã nâng cấp $nodeName!")
+            showToast("Đã học/nâng cấp $nodeName!")
         }
     }
 
-    fun setPrimaryElement(element: com.example.data.ElementType) {
+    fun equipActiveSkill(nodeId: String, targetSlot: Int) {
         val current = _progress.value
-        if (current.primaryElement != element) {
-            applyProgress(current.copy(primaryElement = element))
-            showToast("Đã chọn Hệ Chính: ${element.displayName}")
-        }
-    }
-
-    fun setSlotElement(slot: Int, element: com.example.data.ElementType) {
-        val current = _progress.value
-        val updatedSlots = current.slotElements.toMutableMap().apply { put(slot, element) }
-        applyProgress(current.copy(slotElements = updatedSlots))
-        showToast("Ô S${slot + 1} đổi sang hệ ${element.shortName}!")
-    }
-
-    fun equipActiveSkill(nodeId: String) {
-        val current = _progress.value
-        val updated = SkillTreeManager.equipActiveSkill(current, nodeId)
+        val updated = SkillTreeManager.equipActiveSkill(current, nodeId, targetSlot)
         if (updated != current) {
             applyProgress(updated)
             val nodeName = GameCatalog.getSkillById(nodeId)?.name ?: "Kỹ năng"
-            showToast("Đã trang bị $nodeName!")
+            showToast("Đã gắn $nodeName vào Ô ${targetSlot + 1}!")
+        }
+    }
+
+    fun unequipSlot(targetSlot: Int) {
+        val current = _progress.value
+        val updated = SkillTreeManager.unequipSlot(current, targetSlot)
+        if (updated != current) {
+            applyProgress(updated)
+            showToast("Đã tháo kỹ năng khỏi Ô ${targetSlot + 1}.")
         }
     }
 
@@ -231,8 +233,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         var lvl = cur.level
         var remXp = cur.xp + event.xpGained
         var gainedSp = 0
-        while (remXp >= (100 + (lvl - 1) * 75)) {
-            remXp -= (100 + (lvl - 1) * 75)
+        while (remXp >= (80 + (lvl - 1) * 65)) {
+            remXp -= (80 + (lvl - 1) * 65)
             lvl++
             gainedSp += 2
         }

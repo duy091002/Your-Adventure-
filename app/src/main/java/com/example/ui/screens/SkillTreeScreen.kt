@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
@@ -34,11 +35,15 @@ import androidx.compose.material.icons.filled.Forest
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material.icons.filled.Whatshot
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -91,13 +96,16 @@ fun SkillTreeScreen(
     onBack: () -> Unit,
     onUpgrade: (String) -> Unit,
     onEquip: (String, Int) -> Unit,
-    onUnequip: (Int) -> Unit = {}
+    onUnequip: (Int) -> Unit = {},
+    onResetSkills: () -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
 
     var activeTab by remember { mutableIntStateOf(0) } // 0 = Kỹ năng, 1 = Phản ứng
     var selectedNodeId by remember { mutableStateOf(GameCatalog.skillNodes.first().id) }
+    var showResetConfirm by remember { mutableStateOf(false) }
     val selectedNode = GameCatalog.getSkillById(selectedNodeId) ?: GameCatalog.skillNodes.first()
+    val spentPoints = remember(progress.skillLevels) { progress.skillLevels.values.sum() }
 
     Column(
         modifier = Modifier
@@ -130,7 +138,7 @@ fun SkillTreeScreen(
                     label = { Text("PHẢN ỨNG (10+10)", style = MaterialTheme.typography.labelLarge, fontSize = 11.sp) }
                 )
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = "Ô MỞ: ${progress.unlockedSkillSlots}/4",
                     style = MaterialTheme.typography.labelSmall,
@@ -143,7 +151,39 @@ fun SkillTreeScreen(
                     color = JadeEnergy,
                     fontSize = 12.sp
                 )
+                OutlinedButton(
+                    onClick = { showResetConfirm = true },
+                    enabled = spentPoints > 0,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.height(36.dp).testTag("reset_skills_button")
+                ) {
+                    Icon(Icons.Filled.Refresh, contentDescription = "Reset điểm kỹ năng", modifier = Modifier.size(14.dp), tint = if (spentPoints > 0) CrimsonHp else MistGray.copy(alpha = 0.4f))
+                    Spacer(Modifier.width(4.dp))
+                    Text("RESET ($spentPoints)", style = MaterialTheme.typography.labelSmall, color = if (spentPoints > 0) CrimsonHp else MistGray.copy(alpha = 0.4f), fontSize = 9.sp)
+                }
             }
+        }
+
+        if (showResetConfirm) {
+            AlertDialog(
+                onDismissRequest = { showResetConfirm = false },
+                containerColor = PanelSlate,
+                title = { Text("Reset điểm kỹ năng?", color = IceWhite, fontWeight = FontWeight.Bold) },
+                text = { Text("Hoàn lại toàn bộ $spentPoints điểm kỹ năng đã dùng để bạn phân bổ lại hoặc đổi nhánh Bậc 2 hệ Thủy.", color = MistGray, fontSize = 12.sp) },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showResetConfirm = false
+                            onResetSkills()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonHp, contentColor = IceWhite),
+                        modifier = Modifier.testTag("confirm_reset_skills_button")
+                    ) { Text("RESET NGAY") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showResetConfirm = false }) { Text("HỦY", color = MistGray) }
+                }
+            )
         }
 
         if (activeTab == 1) {
@@ -221,6 +261,7 @@ private fun SkillListItem(
     val lvl = progress.skillLevels[node.id] ?: 0
     val unlocked = lvl > 0
     val canUp = SkillTreeManager.canUpgrade(progress, node)
+    val conflict = SkillTreeManager.getConflictingExclusiveNode(progress, node)
     val accent = nodeColor(node)
     val equippedSlot = progress.equippedSkills.entries.firstOrNull { it.value == node.id }?.key
 
@@ -231,6 +272,7 @@ private fun SkillListItem(
             .background(
                 when {
                     selected -> accent.copy(alpha = 0.24f)
+                    conflict != null -> VoidNight.copy(alpha = 0.45f)
                     unlocked -> DeepSlate
                     else -> VoidNight.copy(alpha = 0.72f)
                 }
@@ -239,6 +281,7 @@ private fun SkillListItem(
                 width = if (selected) 1.8.dp else 1.dp,
                 color = when {
                     selected -> accent
+                    conflict != null -> CrimsonHp.copy(alpha = 0.35f)
                     unlocked -> accent.copy(alpha = 0.55f)
                     canUp -> EmberGold.copy(alpha = 0.7f)
                     else -> PanelBorder
@@ -260,9 +303,13 @@ private fun SkillListItem(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = nodeIcon(node),
+                imageVector = if (conflict != null) Icons.Filled.Lock else nodeIcon(node),
                 contentDescription = node.name,
-                tint = if (unlocked || canUp) accent else MistGray.copy(alpha = 0.45f),
+                tint = when {
+                    conflict != null -> CrimsonHp.copy(alpha = 0.55f)
+                    unlocked || canUp -> accent
+                    else -> MistGray.copy(alpha = 0.45f)
+                },
                 modifier = Modifier.size(16.dp)
             )
         }
@@ -270,11 +317,19 @@ private fun SkillListItem(
             Text(
                 text = node.name,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (unlocked) IceWhite else MistGray,
+                color = if (conflict != null) MistGray.copy(alpha = 0.55f) else if (unlocked) IceWhite else MistGray,
                 fontSize = 10.sp
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("Lv.$lvl/${node.maxLevel}", style = MaterialTheme.typography.labelSmall, color = if (unlocked) accent else MistGray.copy(alpha = 0.65f), fontSize = 8.sp)
+                if (node.exclusiveGroup != null) {
+                    Text(
+                        if (conflict != null) "KHÓA" else "BẬC 2",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (conflict != null) CrimsonHp.copy(alpha = 0.7f) else EmberGold,
+                        fontSize = 7.sp
+                    )
+                }
                 if (equippedSlot != null) {
                     Text("Ô ${equippedSlot + 1}", style = MaterialTheme.typography.labelSmall, color = JadeEnergy, fontSize = 8.sp)
                 }
@@ -295,6 +350,9 @@ private fun SkillDetailPanel(
     val curLvl = progress.skillLevels[node.id] ?: 0
     val unlocked = curLvl > 0
     val canUpgrade = SkillTreeManager.canUpgrade(progress, node)
+    val conflict = SkillTreeManager.getConflictingExclusiveNode(progress, node)
+    val prereqMissing = node.prerequisiteId?.let { (progress.skillLevels[it] ?: 0) <= 0 } ?: false
+    val prereqName = node.prerequisiteId?.let { GameCatalog.getSkillById(it)?.name }
     val accent = nodeColor(node)
     val equippedSlot = progress.equippedSkills.entries.firstOrNull { it.value == node.id }?.key
 
@@ -302,13 +360,20 @@ private fun SkillDetailPanel(
         Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                 Text(node.branch.displayName.uppercase(), style = MaterialTheme.typography.labelSmall, color = accent, fontSize = 9.sp)
-                Text(if (node.type == SkillType.ACTIVE) "CHỦ ĐỘNG" else "NỘI TẠI", style = MaterialTheme.typography.labelSmall, color = EmberGold, fontSize = 9.sp)
+                Text(
+                    when {
+                        node.exclusiveGroup != null -> "BẬC 2 • ẤN GIỮ"
+                        node.type == SkillType.ACTIVE -> "CHỦ ĐỘNG"
+                        else -> "NỘI TẠI"
+                    },
+                    style = MaterialTheme.typography.labelSmall, color = EmberGold, fontSize = 9.sp
+                )
             }
             Text(node.name, style = MaterialTheme.typography.headlineMedium, color = IceWhite, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Text("Cấp hiện tại: $curLvl / ${node.maxLevel}", style = MaterialTheme.typography.labelLarge, color = if (unlocked) JadeEnergy else MistGray, fontSize = 12.sp)
             Text(node.description, style = MaterialTheme.typography.bodyMedium, color = MistGray, fontSize = 11.sp)
 
-            if (node.type == SkillType.ACTIVE) {
+            if (node.type == SkillType.ACTIVE || node.exclusiveGroup != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(VoidNight.copy(alpha = 0.65f)).padding(8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -318,7 +383,21 @@ private fun SkillDetailPanel(
                 }
             }
 
-            if (progress.unlockedSkillSlots == 0) {
+            if (conflict != null) {
+                Text(
+                    text = "Đã chọn nhánh \"${conflict.name}\". Bấm RESET KN ở góc trên để đổi nhánh!",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = CrimsonHp,
+                    fontSize = 9.sp
+                )
+            } else if (prereqMissing && prereqName != null) {
+                Text(
+                    text = "Cần học \"$prereqName\" trước để mở khóa nhánh Bậc 2 này.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = EmberGold,
+                    fontSize = 9.sp
+                )
+            } else if (progress.unlockedSkillSlots == 0) {
                 Text(
                     text = "Đạt Lv.2 để mở Ô Kỹ Năng đầu tiên & nhận 2 điểm KN!",
                     style = MaterialTheme.typography.labelSmall,
@@ -394,6 +473,8 @@ private fun SkillDetailPanel(
             ) {
                 Text(
                     when {
+                        conflict != null -> "ĐÃ CHỌN NHÁNH KHÁC"
+                        prereqMissing -> "CẦN HỌC BẬC 1 TRƯỚC"
                         curLvl >= node.maxLevel -> "ĐÃ TỐI ĐA"
                         unlocked -> "NÂNG CẤP (1 ĐIỂM)"
                         else -> "HỌC KỸ NĂNG (1 ĐIỂM)"
@@ -484,6 +565,8 @@ private fun nodeColor(node: SkillNodeData): Color = node.element?.color ?: when 
 private fun nodeIcon(node: SkillNodeData): ImageVector = when (node.id) {
     "elem_hoa" -> Icons.Filled.Whatshot
     "elem_thuy" -> Icons.Filled.WaterDrop
+    "elem_thuy_flood" -> Icons.Filled.Waves
+    "elem_thuy_rain" -> Icons.Filled.AcUnit
     "elem_kim" -> Icons.Filled.Bolt
     "elem_kim_sphere" -> Icons.Filled.AutoAwesome
     "elem_moc" -> Icons.Filled.Forest

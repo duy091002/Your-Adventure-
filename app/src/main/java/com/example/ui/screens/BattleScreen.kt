@@ -206,9 +206,10 @@ fun BattleScreen(
                         cooldownRemaining = snapshot.skillCooldowns[slot] ?: 0f,
                         cooldownMax = snapshot.skillMaxCooldowns[slot] ?: 4f,
                         isChanneling = (skillId == "elem_hoa" && snapshot.player.isBreathingFire) ||
-                            (skillId == "elem_kim_sphere" && snapshot.player.isChargingWindSphere),
+                            (skillId == "elem_kim_sphere" && snapshot.player.isChargingWindSphere) ||
+                            (skillId == "elem_thuy" && snapshot.player.isWaterCharging),
                         onCast = { viewModel.onCastSkill(slot) },
-                        onRelease = if (skillId == "elem_hoa" || skillId == "elem_kim_sphere") {
+                        onRelease = if (skillId == "elem_hoa" || skillId == "elem_kim_sphere" || skillId == "elem_thuy") {
                             { viewModel.onReleaseSkill(slot) }
                         } else null,
                         onOpenSkillTree = { onOpenSubmenu(GameScreen.SKILL_TREE) },

@@ -244,6 +244,12 @@ fun GameCanvas(
                     ) return@forEach
                     drawElementZone2D(z, snapshot.elapsedSec)
                 }
+                snapshot.rainZones.forEach { rz ->
+                    if (rz.x < left - rz.radius - 100f || rz.x > left + viewW + rz.radius + 100f ||
+                        rz.y < top - rz.radius - 280f || rz.y > top + viewH + rz.radius + 100f
+                    ) return@forEach
+                    drawRainZone2D(rz, snapshot.elapsedSec)
+                }
 
                 // 5. Boss Telegraphs
                 snapshot.telegraphs.forEach { t ->
@@ -302,16 +308,29 @@ fun GameCanvas(
                     }
                     drawSlowWaterRippleOnEnemy(e, snapshot.elapsedSec)
                     drawEnemySprite(e, snapshot.elapsedSec)
+                    drawFrozenIceOnEnemy(e, snapshot.elapsedSec)
                     drawRootedVinesOnEnemy(e, snapshot.elapsedSec)
                 }
                 if (!playerDrawn) drawPlayerSprite(snapshot)
 
-                // 8a. Channeled Flame Breath Cone (Phun Lửa) & Charging Wind Sphere Dome (Phong Cầu)
+                // 8a. Channeled Flame Breath Cone, Wind Sphere Dome & Water Tier-2 Charge VFX
                 if (snapshot.player.isBreathingFire) {
                     drawFlameBreathCone2D(snapshot.player, snapshot.elapsedSec)
                 }
                 if (snapshot.player.isChargingWindSphere) {
                     drawWindSphereCharge2D(snapshot.player, snapshot.elapsedSec)
+                }
+                if (snapshot.player.isWaterCharging) {
+                    drawWaterCharge2D(snapshot.player, snapshot.elapsedSec)
+                }
+
+                // 8a2. Giant sweeping Tsunami Waves (Đại Hồng Thủy)
+                snapshot.tsunamiWaves.forEach { w ->
+                    val pad = w.width + 140f
+                    if (w.x < left - pad || w.x > left + viewW + pad ||
+                        w.y < top - pad || w.y > top + viewH + pad
+                    ) return@forEach
+                    drawTsunamiWave2D(w, snapshot.elapsedSec)
                 }
 
                 // 8b. Towering Traveling Suction Tornadoes (Phong Long Quyển / Lốc Xoáy Lửa) engulfing pulled enemies

@@ -110,7 +110,8 @@ data class SkillNodeData(
     val basePower: Float = 1f,
     val powerPerLevel: Float = 0.25f,
     val element: ElementType? = null,
-    val shortLabel: String = ""
+    val shortLabel: String = "",
+    val exclusiveGroup: String? = null
 )
 
 data class BossData(

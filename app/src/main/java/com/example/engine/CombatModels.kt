@@ -55,7 +55,12 @@ data class PlayerState(
     val isChargingWindSphere: Boolean = false,
     val windSphereChargeSec: Float = 0f,
     val windSphereChargeRatio: Float = 0f,
-    val windSpherePullRadius: Float = 225f
+    val windSpherePullRadius: Float = 225f,
+    val isWaterCharging: Boolean = false,
+    val waterChargeMode: Int = 0, // 1 = Đại Hồng Thủy, 2 = Thủy Tinh Vũ
+    val waterChargeSec: Float = 0f,
+    val waterChargeRatio: Float = 0f,
+    val waterAimAngle: Float = 0f
 )
 
 data class ShadowCloneEntity(
@@ -101,6 +106,7 @@ data class EnemyEntity(
     var blindTimer: Float = 0f,
     var airHeight: Float = 0f,
     var airVelY: Float = 0f,
+    var freezeTimer: Float = 0f,
     val marks: MutableList<ElementType> = mutableListOf(),
     val chainElements: MutableSet<ElementType> = linkedSetOf(),
     var chainTimer: Float = 0f,
@@ -163,9 +169,45 @@ data class TornadoEntity(
     var visualScale: Float = 1.0f
 )
 
+data class TsunamiWaveEntity(
+    val id: Int,
+    var x: Float,
+    var y: Float,
+    val dirX: Float,
+    val dirY: Float,
+    val speed: Float,
+    val width: Float,
+    val depth: Float,
+    val damage: Float,
+    val knockbackSpeed: Float,
+    val launchVel: Float,
+    var life: Float,
+    val maxLife: Float,
+    val chargeRatio: Float,
+    val hitIds: MutableSet<Int> = mutableSetOf(),
+    var splashTimer: Float = 0f
+)
+
+data class RainZoneEntity(
+    val id: Int,
+    val x: Float,
+    val y: Float,
+    val radius: Float,
+    var life: Float,
+    val maxLife: Float,
+    val tickDamage: Float,
+    var tickTimer: Float = 0.25f,
+    var dropletTimer: Float = 0.08f,
+    var isFrozenRain: Boolean = false,
+    var launchPhase: Float = 0.52f
+)
+
 enum class ElementBurstKind {
     FIRE_JET,
     WATER_WAVE,
+    WATER_CONE_BLAST,
+    WATER_CRYSTAL_LAUNCH,
+    TSUNAMI_CRASH,
     WIND_SWIRL,
     VINE_SNARE,
     EARTH_SPIKES,
@@ -343,6 +385,8 @@ data class WorldRenderSnapshot(
     val triggers: List<TriggerRuntimeState>,
     val elementZones: List<ElementZone>,
     val tornadoes: List<TornadoEntity>,
+    val tsunamiWaves: List<TsunamiWaveEntity>,
+    val rainZones: List<RainZoneEntity>,
     val spellBursts: List<ElementSpellBurst>,
     val projectiles: List<ProjectileEntity>,
     val telegraphs: List<TelegraphZone>,

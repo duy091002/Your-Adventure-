@@ -20,7 +20,9 @@ import com.example.engine.ElementZone
 import com.example.engine.EnemyEntity
 import com.example.engine.PlayerState
 import com.example.engine.ProjectileEntity
+import com.example.engine.RainZoneEntity
 import com.example.engine.TornadoEntity
+import com.example.engine.TsunamiWaveEntity
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -540,6 +542,15 @@ internal fun DrawScope.drawElementBurst2D(b: ElementSpellBurst, time: Float) {
         }
         ElementBurstKind.WIND_SPHERE_BLAST -> {
             drawWindSphereBlast2D(b.x, b.y, b.angleRad, b.radius, progress, fade, time + b.seed)
+        }
+        ElementBurstKind.WATER_CONE_BLAST -> {
+            drawWaterConeBlast2D(b.x, b.y, b.angleRad, b.radius, progress, fade, time + b.seed)
+        }
+        ElementBurstKind.WATER_CRYSTAL_LAUNCH -> {
+            drawWaterCrystalLaunch2D(b.x, b.y, b.radius, progress, fade, time + b.seed)
+        }
+        ElementBurstKind.TSUNAMI_CRASH -> {
+            drawTsunamiCrashBurst2D(b.x, b.y, b.angleRad, b.radius, progress, fade, time + b.seed)
         }
     }
 }
@@ -1541,4 +1552,452 @@ private fun DrawScope.drawMapleLeaf2D(x: Float, y: Float, angleRad: Float, size:
         drawPath(leaf, color = Color(0xFFFFD0B0).copy(alpha = alpha * 0.65f), style = Stroke(width = 1.2f))
     }
 }
+
+// ── 8. Luminous Underwater Water VFX (Phun Nước / Đại Hồng Thủy / Thủy Tinh Vũ) ──
+// Inspired directly by the user's attached translucent nested water orb & shimmering cyan bubbles artwork!
+
+private val AquaDeep = Color(0xFF06328A)
+private val AquaCobalt = Color(0xFF1474F5)
+private val AquaGlow = Color(0xFF33CAFF)
+private val AquaCaustic = Color(0xFF7AF6FF)
+private val AquaSpec = Color(0xFFF2FFFF)
+private val FrostIce = Color(0xFFBDF9FF)
+
+private fun DrawScope.drawGlassBubble2D(cx: Float, cy: Float, r: Float, alpha: Float = 0.9f) {
+    drawCircle(
+        brush = Brush.radialGradient(
+            listOf(AquaSpec.copy(alpha = 0.16f * alpha), AquaGlow.copy(alpha = 0.28f * alpha), AquaCobalt.copy(alpha = 0.56f * alpha)),
+            center = Offset(cx - r * 0.2f, cy - r * 0.2f),
+            radius = r
+        ),
+        radius = r, center = Offset(cx, cy)
+    )
+    drawCircle(color = AquaCaustic.copy(alpha = 0.78f * alpha), radius = r, center = Offset(cx, cy), style = Stroke(width = (r * 0.16f).coerceIn(1.2f, 3.0f)))
+    // Crisp specular crescent highlight in upper-left
+    drawArc(
+        color = AquaSpec.copy(alpha = 0.95f * alpha),
+        startAngle = 200f, sweepAngle = 82f, useCenter = false,
+        topLeft = Offset(cx - r * 0.72f, cy - r * 0.72f),
+        size = Size(r * 1.44f, r * 1.44f),
+        style = Stroke(width = (r * 0.20f).coerceIn(1.4f, 3.2f), cap = StrokeCap.Round)
+    )
+}
+
+private fun DrawScope.drawWaterCrystal2D(cx: Float, cy: Float, size: Float, angleRad: Float, alpha: Float, frost: Boolean = false) {
+    withTransform({ rotate(Math.toDegrees(angleRad.toDouble()).toFloat(), pivot = Offset(cx, cy)) }) {
+        val bodyCol = if (frost) Color(0xFF9DF2FF) else AquaCobalt
+        val lightCol = if (frost) Color(0xFFE8FDFF) else AquaCaustic
+        val gem = Path().apply {
+            moveTo(cx, cy - size)
+            lineTo(cx + size * 0.44f, cy - size * 0.12f)
+            lineTo(cx + size * 0.26f, cy + size * 0.72f)
+            lineTo(cx, cy + size)
+            lineTo(cx - size * 0.26f, cy + size * 0.72f)
+            lineTo(cx - size * 0.44f, cy - size * 0.12f)
+            close()
+        }
+        drawCircle(
+            brush = Brush.radialGradient(listOf(lightCol.copy(alpha = 0.42f * alpha), Color.Transparent), center = Offset(cx, cy), radius = size * 1.35f),
+            radius = size * 1.35f, center = Offset(cx, cy)
+        )
+        drawPath(gem, color = bodyCol.copy(alpha = 0.86f * alpha))
+        // Lit facet
+        drawPath(
+            Path().apply {
+                moveTo(cx, cy - size)
+                lineTo(cx + size * 0.44f, cy - size * 0.12f)
+                lineTo(cx, cy + size * 0.18f)
+                lineTo(cx - size * 0.16f, cy - size * 0.18f)
+                close()
+            },
+            color = lightCol.copy(alpha = 0.82f * alpha)
+        )
+        drawPath(gem, color = AquaSpec.copy(alpha = 0.92f * alpha), style = Stroke(width = 1.8f, join = StrokeJoin.Round))
+    }
+}
+
+private fun DrawScope.drawWaterConeBlast2D(cx: Float, cy: Float, angleRad: Float, range: Float, progress: Float, fade: Float, time: Float) {
+    val ease = 1f - (1f - progress) * (1f - progress)
+    val reach = range * (0.35f + 0.72f * ease)
+    val halfSpread = kotlin.math.tan(0.46).toFloat() * reach
+    val angleDeg = Math.toDegrees(angleRad.toDouble()).toFloat()
+
+    rotate(angleDeg, pivot = Offset(cx, cy)) {
+        // Outer luminous sapphire-cyan cone stream
+        val conePath = Path().apply {
+            moveTo(cx + 8f, cy - 8f)
+            lineTo(cx + reach * 0.96f, cy - halfSpread * 0.92f)
+            quadraticTo(cx + reach * 1.12f, cy, cx + reach * 0.96f, cy + halfSpread * 0.92f)
+            lineTo(cx + 8f, cy + 8f)
+            close()
+        }
+        drawPath(
+            conePath,
+            brush = Brush.horizontalGradient(
+                listOf(AquaSpec.copy(alpha = 0.82f * fade), AquaGlow.copy(alpha = 0.72f * fade), AquaCobalt.copy(alpha = 0.56f * fade), Color.Transparent),
+                startX = cx, endX = cx + reach * 1.1f
+            )
+        )
+        // Curved inner caustic pressure ribbons rushing outward
+        for (lane in -2..2) {
+            val spreadY = lane * halfSpread * 0.32f
+            val wave = sin(time * 24f + lane * 1.5f) * 8f
+            val stream = Path().apply {
+                moveTo(cx + 16f, cy + lane * 3f)
+                quadraticTo(cx + reach * 0.45f, cy + spreadY * 0.48f + wave, cx + reach * 0.98f, cy + spreadY - wave * 0.4f)
+            }
+            drawPath(stream, color = AquaCaustic.copy(alpha = 0.78f * fade), style = Stroke(width = (10f - kotlin.math.abs(lane) * 1.6f) * fade, cap = StrokeCap.Round))
+            drawPath(stream, color = AquaSpec.copy(alpha = 0.92f * fade), style = Stroke(width = (3.4f - kotlin.math.abs(lane) * 0.4f) * fade, cap = StrokeCap.Round))
+        }
+        // Glossy floating bubbles blown forward inside the cone
+        for (i in 0 until 9) {
+            val frac = (0.20f + (i / 9f) * 0.78f + progress * 0.25f).coerceAtMost(1.05f)
+            val lane = sin(i * 2.4f) * 0.82f
+            val bx = cx + reach * frac
+            val by = cy + lane * frac * halfSpread * 0.88f
+            drawGlassBubble2D(bx, by, (6f + (i % 3) * 4.5f) * (0.6f + 0.5f * fade), alpha = fade)
+        }
+    }
+}
+
+internal fun DrawScope.drawWaterCharge2D(player: PlayerState, time: Float) {
+    if (!player.isWaterCharging) return
+    val ratio = player.waterChargeRatio.coerceIn(0f, 1f)
+    val cx = player.x
+    val cy = player.y - 14f
+
+    if (player.waterChargeMode == 1) {
+        // Mode 1: ĐẠI HỒNG THỦY — Giant glowing translucent nested water orb (inspired directly by attached underwater orb artwork!)
+        val aim = Offset(cos(player.waterAimAngle), sin(player.waterAimAngle))
+        val orbX = cx + aim.x * (36f + ratio * 22f)
+        val orbY = cy + aim.y * (26f + ratio * 16f)
+        val orbR = 46f + ratio * 56f + sin(time * 11f) * 3.5f
+
+        // Deep cerulean underwater aura + ground wave ring
+        drawCircle(
+            brush = Brush.radialGradient(
+                listOf(AquaCaustic.copy(alpha = 0.34f + ratio * 0.22f), AquaCobalt.copy(alpha = 0.28f), AquaDeep.copy(alpha = 0.20f), Color.Transparent),
+                center = Offset(cx, player.y),
+                radius = 128f + ratio * 95f
+            ),
+            radius = 128f + ratio * 95f, center = Offset(cx, player.y)
+        )
+        drawCircle(
+            color = AquaGlow.copy(alpha = 0.52f + ratio * 0.30f),
+            radius = 104f + ratio * 68f, center = Offset(cx, player.y),
+            style = Stroke(width = 3.2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(22f, 14f), phase = -time * 150f))
+        )
+
+        // Outer translucent bubble membrane
+        drawCircle(
+            brush = Brush.radialGradient(
+                listOf(AquaDeep.copy(alpha = 0.34f), AquaCobalt.copy(alpha = 0.48f), AquaGlow.copy(alpha = 0.62f)),
+                center = Offset(orbX, orbY),
+                radius = orbR
+            ),
+            radius = orbR, center = Offset(orbX, orbY)
+        )
+        drawCircle(color = AquaCaustic.copy(alpha = 0.85f), radius = orbR, center = Offset(orbX, orbY), style = Stroke(width = 4.2f + ratio * 2f))
+        drawCircle(color = AquaSpec.copy(alpha = 0.92f), radius = orbR * 0.96f, center = Offset(orbX, orbY), style = Stroke(width = 1.6f))
+
+        // Inner nested swirling membrane + caustic arcs (signature motif from attached image!)
+        val innerR = orbR * 0.62f
+        drawCircle(
+            brush = Brush.radialGradient(
+                listOf(AquaSpec.copy(alpha = 0.65f), AquaGlow.copy(alpha = 0.45f), AquaCobalt.copy(alpha = 0.36f)),
+                center = Offset(orbX - orbR * 0.1f, orbY - orbR * 0.1f),
+                radius = innerR
+            ),
+            radius = innerR, center = Offset(orbX, orbY)
+        )
+        drawCircle(color = AquaSpec.copy(alpha = 0.88f), radius = innerR, center = Offset(orbX, orbY), style = Stroke(width = 2.6f))
+        for (i in 0..2) {
+            rotate(degrees = time * (110f + i * 38f) * (if (i % 2 == 0) 1f else -1f) + i * 60f, pivot = Offset(orbX, orbY)) {
+                val rx = orbR * (0.86f - i * 0.14f)
+                val ry = rx * 0.46f
+                drawArc(
+                    AquaSpec.copy(alpha = 0.78f), 10f, 145f, false,
+                    Offset(orbX - rx, orbY - ry), Size(rx * 2f, ry * 2f),
+                    style = Stroke(width = 3.2f, cap = StrokeCap.Round)
+                )
+            }
+        }
+        // Specular crescent glare on upper-left of outer bubble
+        drawArc(
+            AquaSpec.copy(alpha = 0.94f), 196f, 76f, false,
+            Offset(orbX - orbR * 0.82f, orbY - orbR * 0.82f), Size(orbR * 1.64f, orbR * 1.64f),
+            style = Stroke(width = 5.5f + ratio * 2f, cap = StrokeCap.Round)
+        )
+        // Floating glassy bubbles orbiting the swelling flood sphere
+        val bCount = 6 + (ratio * 6f).toInt()
+        for (i in 0 until bCount) {
+            val a = time * (1.8f + ratio * 1.2f) + i * (PI.toFloat() * 2f / bCount)
+            val dist = orbR * (1.08f + (i % 3) * 0.22f)
+            drawGlassBubble2D(
+                orbX + cos(a) * dist,
+                orbY + sin(a) * dist * 0.76f - abs(sin(time * 3f + i)) * 10f,
+                5.5f + (i % 3) * 3.5f + ratio * 2.5f
+            )
+        }
+    } else {
+        // Mode 2: THỦY TINH VŨ — Orbiting faceted water crystals + rising light beams & bubbles!
+        val ringR = 72f + ratio * 34f
+        drawCircle(
+            brush = Brush.radialGradient(
+                listOf(AquaGlow.copy(alpha = 0.30f + ratio * 0.16f), AquaCobalt.copy(alpha = 0.18f), Color.Transparent),
+                center = Offset(cx, player.y),
+                radius = ringR * 1.8f
+            ),
+            radius = ringR * 1.8f, center = Offset(cx, player.y)
+        )
+        drawCircle(
+            color = AquaCaustic.copy(alpha = 0.56f + ratio * 0.28f),
+            radius = ringR * 1.45f, center = Offset(cx, player.y),
+            style = Stroke(width = 2.8f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(18f, 12f), phase = time * 120f))
+        )
+        val count = 6 + (ratio * 4f).toInt()
+        for (i in 0 until count) {
+            val a = time * (2.6f + ratio * 1.5f) + i * (PI.toFloat() * 2f / count)
+            val kx = cx + cos(a) * ringR
+            val ky = cy + sin(a) * ringR * 0.56f - abs(sin(time * 4f + i)) * 16f
+            // Faint upward light ray showing crystals preparing to shoot skyward
+            drawLine(
+                brush = Brush.verticalGradient(listOf(Color.Transparent, AquaCaustic.copy(alpha = 0.48f)), startY = ky - 75f, endY = ky),
+                start = Offset(kx, ky - 75f), end = Offset(kx, ky), strokeWidth = 3f
+            )
+            drawWaterCrystal2D(kx, ky, 16f + ratio * 9f, sin(time * 3f + i) * 0.18f, alpha = 0.96f)
+        }
+        for (b in 0 until 6) {
+            val ba = -time * 2.1f + b * 1.05f
+            drawGlassBubble2D(cx + cos(ba) * (ringR * 1.18f), cy - ((time * 45f + b * 24f) % 90f), 5f + (b % 3) * 2.5f)
+        }
+    }
+}
+
+internal fun DrawScope.drawTsunamiWave2D(w: TsunamiWaveEntity, time: Float) {
+    val age = w.maxLife - w.life
+    val spawn = (age / 0.18f).coerceIn(0f, 1f)
+    val endFade = (w.life / 0.32f).coerceIn(0f, 1f)
+    val fade = minOf(spawn, endFade)
+    val angleDeg = Math.toDegrees(atan2(w.dirY.toDouble(), w.dirX.toDouble())).toFloat()
+    val halfW = w.width * 0.5f * (0.68f + 0.32f * spawn)
+    val d = w.depth * (0.72f + 0.28f * spawn)
+
+    rotate(angleDeg, pivot = Offset(w.x, w.y)) {
+        // 1. Wide rushing submerged shadow & churning wake behind wave wall
+        drawOval(
+            brush = Brush.horizontalGradient(
+                listOf(Color.Transparent, AquaCobalt.copy(alpha = 0.34f * fade), AquaGlow.copy(alpha = 0.42f * fade)),
+                startX = w.x - d * 2.1f, endX = w.x + d * 0.6f
+            ),
+            topLeft = Offset(w.x - d * 2.1f, w.y - halfW * 1.04f),
+            size = Size(d * 2.8f, halfW * 2.08f)
+        )
+
+        // 2. Massive towering curved translucent tidal wave body (front crest oriented toward +X)
+        val waveWall = Path().apply {
+            moveTo(w.x - d * 0.95f, w.y - halfW * 0.92f)
+            quadraticTo(w.x + d * 0.85f, w.y - halfW * 1.02f, w.x + d * 0.92f, w.y)
+            quadraticTo(w.x + d * 0.85f, w.y + halfW * 1.02f, w.x - d * 0.95f, w.y + halfW * 0.92f)
+            quadraticTo(w.x - d * 0.32f, w.y, w.x - d * 0.95f, w.y - halfW * 0.92f)
+            close()
+        }
+        drawPath(
+            waveWall,
+            brush = Brush.horizontalGradient(
+                listOf(AquaDeep.copy(alpha = 0.72f * fade), AquaCobalt.copy(alpha = 0.88f * fade), AquaGlow.copy(alpha = 0.94f * fade), AquaSpec.copy(alpha = 0.92f * fade)),
+                startX = w.x - d * 0.95f, endX = w.x + d * 0.95f
+            )
+        )
+        drawPath(waveWall, color = WaterOutline.copy(alpha = 0.78f * fade), style = Stroke(width = 4.2f, join = StrokeJoin.Round))
+
+        // 3. Sweeping inner caustic cyan ribbons rippling along the wave face
+        for (k in 0..2) {
+            val offsetX = -d * (0.18f + k * 0.24f) + sin(time * 14f + k) * 6f
+            val arcPath = Path().apply {
+                moveTo(w.x + offsetX - 18f, w.y - halfW * (0.86f - k * 0.12f))
+                quadraticTo(w.x + offsetX + d * 0.62f, w.y, w.x + offsetX - 18f, w.y + halfW * (0.86f - k * 0.12f))
+            }
+            drawPath(arcPath, color = AquaCaustic.copy(alpha = (0.82f - k * 0.16f) * fade), style = Stroke(width = (10f - k * 2f) * fade, cap = StrokeCap.Round))
+        }
+
+        // 4. Rolling frothy white-cyan tsunami crest cap across the entire leading edge
+        val crest = Path().apply {
+            moveTo(w.x + d * 0.20f, w.y - halfW * 0.96f)
+            val segs = 10
+            for (i in 0..segs) {
+                val frac = -1f + (i.toFloat() / segs) * 2f
+                val cyWave = w.y + frac * halfW * 0.94f
+                val cxBump = w.x + d * (0.88f - frac * frac * 0.28f) + sin(time * 18f + i * 1.4f) * 10f
+                lineTo(cxBump, cyWave)
+            }
+            quadraticTo(w.x + d * 0.36f, w.y, w.x + d * 0.20f, w.y - halfW * 0.96f)
+            close()
+        }
+        drawPath(crest, color = AquaSpec.copy(alpha = 0.94f * fade))
+        drawPath(crest, color = AquaCaustic.copy(alpha = 0.72f * fade), style = Stroke(width = 3.5f))
+
+        // 5. Flying glassy bubbles & white spray bursts trailing off the crest
+        for (i in 0 until 8) {
+            val frac = -0.88f + (i / 7f) * 1.76f
+            val bx = w.x + d * (0.45f - abs(frac) * 0.25f) + sin(time * 12f + i * 2f) * 14f
+            val by = w.y + frac * halfW
+            drawGlassBubble2D(bx, by, (6f + (i % 3) * 4.5f) * fade, alpha = fade)
+        }
+    }
+}
+
+private fun DrawScope.drawTsunamiCrashBurst2D(cx: Float, cy: Float, angleRad: Float, radius: Float, progress: Float, fade: Float, time: Float) {
+    drawCircle(
+        brush = Brush.radialGradient(listOf(AquaSpec.copy(alpha = 0.58f * fade), AquaGlow.copy(alpha = 0.42f * fade), Color.Transparent), center = Offset(cx, cy), radius = radius * 1.35f),
+        radius = radius * 1.35f, center = Offset(cx, cy)
+    )
+    rotate(Math.toDegrees(angleRad.toDouble()).toFloat(), pivot = Offset(cx, cy)) {
+        val r = radius * (0.45f + 0.65f * progress)
+        drawArc(AquaGlow.copy(alpha = 0.85f * fade), -72f, 144f, false, Offset(cx - r, cy - r), Size(r * 2f, r * 2f), style = Stroke(width = 18f * fade, cap = StrokeCap.Round))
+        drawArc(AquaSpec.copy(alpha = 0.95f * fade), -54f, 108f, false, Offset(cx - r * 0.95f, cy - r * 0.95f), Size(r * 1.9f, r * 1.9f), style = Stroke(width = 6f * fade, cap = StrokeCap.Round))
+    }
+    for (i in 0 until 8) {
+        val a = (i / 8f) * (PI * 2f).toFloat() + time * 0.4f
+        drawGlassBubble2D(cx + cos(a) * radius * (0.4f + 0.65f * progress), cy + sin(a) * radius * (0.4f + 0.65f * progress), 7f + (i % 3) * 3f, alpha = fade)
+    }
+}
+
+private fun DrawScope.drawWaterCrystalLaunch2D(cx: Float, cy: Float, radius: Float, progress: Float, fade: Float, time: Float) {
+    val rise = progress * 260f
+    for (i in 0 until 8) {
+        val a = (i / 8f) * (PI * 2f).toFloat() + time * 0.25f
+        val d = radius * (0.28f + (i % 3) * 0.24f)
+        val kx = cx + cos(a) * d
+        val ky = cy + sin(a) * d * 0.62f - rise * (0.85f + (i % 3) * 0.14f)
+        drawLine(
+            brush = Brush.verticalGradient(listOf(Color.Transparent, AquaCaustic.copy(alpha = 0.72f * fade)), startY = ky, endY = ky + 110f),
+            start = Offset(kx, ky), end = Offset(kx, ky + 110f), strokeWidth = 4.5f * fade, cap = StrokeCap.Round
+        )
+        drawWaterCrystal2D(kx, ky, 18f + (i % 2) * 6f, 0f, alpha = fade)
+    }
+}
+
+internal fun DrawScope.drawRainZone2D(rz: RainZoneEntity, time: Float) {
+    val cx = rz.x
+    val cy = rz.y
+    val r = rz.radius
+    val frost = rz.isFrozenRain
+
+    // Phase 1: Crystals shooting straight skyward before downpour starts
+    if (rz.launchPhase > 0f) {
+        val prog = (1f - rz.launchPhase / 0.54f).coerceIn(0f, 1f)
+        drawCircle(color = AquaGlow.copy(alpha = 0.42f * (1f - prog * 0.3f)), radius = r * (0.65f + 0.35f * prog), center = Offset(cx, cy), style = Stroke(width = 3.5f))
+        drawWaterCrystalLaunch2D(cx, cy, r * 0.85f, prog, 1f - prog * 0.35f, time)
+        return
+    }
+
+    val endFade = (rz.life / 0.8f).coerceIn(0f, 1f)
+    val poolBase = if (frost) Color(0xFFBDF9FF) else AquaCobalt
+    val poolRim = if (frost) Color(0xFFEFFFFF) else AquaCaustic
+    val streakCol = if (frost) Color(0xFFDFFBFF) else Color(0xFF7CEEFF)
+
+    // 1. Fixed shimmering water / frost pool at activation site
+    drawCircle(
+        brush = Brush.radialGradient(
+            listOf(poolRim.copy(alpha = (if (frost) 0.36f else 0.24f) * endFade), poolBase.copy(alpha = 0.22f * endFade), Color.Transparent),
+            center = Offset(cx, cy),
+            radius = r
+        ),
+        radius = r, center = Offset(cx, cy)
+    )
+    drawCircle(
+        color = poolRim.copy(alpha = 0.72f * endFade),
+        radius = r, center = Offset(cx, cy),
+        style = Stroke(width = 3.5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(22f, 14f), phase = -time * (if (frost) 60f else 110f)))
+    )
+
+    // 2. Expanding concentric ground rain ripples
+    for (i in 0 until 4) {
+        val rp = ((time * 0.95f + i * 0.25f) % 1f)
+        val rx = cx + sin(i * 3.1f) * r * 0.42f
+        val ry = cy + cos(i * 2.3f) * r * 0.35f
+        val rr = 14f + rp * (r * 0.38f)
+        drawOval(
+            color = poolRim.copy(alpha = (1f - rp) * 0.65f * endFade),
+            topLeft = Offset(rx - rr, ry - rr * 0.56f),
+            size = Size(rr * 2f, rr * 1.12f),
+            style = Stroke(width = 2.4f)
+        )
+    }
+
+    // 3. Soft shimmering sky-to-ground mist column
+    drawOval(
+        brush = Brush.verticalGradient(
+            listOf(Color.Transparent, streakCol.copy(alpha = 0.14f * endFade), streakCol.copy(alpha = 0.22f * endFade)),
+            startY = cy - 260f, endY = cy + r * 0.4f
+        ),
+        topLeft = Offset(cx - r * 0.95f, cy - 260f),
+        size = Size(r * 1.9f, 260f + r * 0.45f)
+    )
+
+    // 4. Falling continuous rain streaks OR glistening diagonal ice shards (Mưa Băng!)
+    val dropCount = if (frost) 26 else 32
+    for (i in 0 until dropCount) {
+        val fall = ((time * (if (frost) 1.85f else 2.45f) + i * 0.31f) % 1f)
+        val lane = sin(i * 4.7f) * r * 0.88f
+        val depthOff = cos(i * 2.9f) * r * 0.58f
+        val xStart = cx + lane + (1f - fall) * 34f
+        val yStart = cy + depthOff - 240f + fall * 245f
+        if (frost) {
+            drawWaterCrystal2D(xStart, yStart, 8f + (i % 3) * 3.5f, 0.22f, alpha = (0.4f + 0.55f * fall) * endFade, frost = true)
+        } else {
+            drawLine(
+                color = streakCol.copy(alpha = (0.35f + 0.55f * fall) * endFade),
+                start = Offset(xStart, yStart),
+                end = Offset(xStart - 6f, yStart + 24f + (i % 3) * 8f),
+                strokeWidth = 2.6f,
+                cap = StrokeCap.Round
+            )
+            if (fall > 0.90f) {
+                drawCircle(color = AquaSpec.copy(alpha = 0.72f * endFade), radius = 4.5f, center = Offset(xStart - 6f, yStart + 26f))
+            }
+        }
+    }
+
+    // 5. Floating luminous bubbles (normal rain) or snowflake-ice glints (frozen rain)
+    for (b in 0 until 6) {
+        val ba = time * 1.3f + b * 1.05f
+        val bx = cx + cos(ba) * r * (0.42f + (b % 2) * 0.32f)
+        val by = cy + sin(ba) * r * 0.38f - ((time * 32f + b * 25f) % 72f)
+        if (frost) {
+            drawCircle(color = AquaSpec.copy(alpha = 0.85f * endFade), radius = 4.2f, center = Offset(bx, by))
+        } else {
+            drawGlassBubble2D(bx, by, 5.2f + (b % 2) * 2.8f, alpha = 0.78f * endFade)
+        }
+    }
+}
+
+internal fun DrawScope.drawFrozenIceOnEnemy(e: EnemyEntity, time: Float) {
+    if (e.freezeTimer <= 0f) return
+    val drawY = e.y - e.airHeight.coerceAtLeast(0f)
+    val r = e.radius * 1.25f
+    val iceBlock = Path().apply {
+        moveTo(e.x, drawY - r * 1.28f)
+        lineTo(e.x + r * 0.95f, drawY - r * 0.42f)
+        lineTo(e.x + r * 0.82f, drawY + r * 0.65f)
+        lineTo(e.x, drawY + r * 0.92f)
+        lineTo(e.x - r * 0.82f, drawY + r * 0.65f)
+        lineTo(e.x - r * 0.95f, drawY - r * 0.42f)
+        close()
+    }
+    drawPath(iceBlock, color = FrostIce.copy(alpha = 0.46f + 0.08f * sin(time * 9f)))
+    drawPath(
+        Path().apply {
+            moveTo(e.x, drawY - r * 1.28f)
+            lineTo(e.x + r * 0.95f, drawY - r * 0.42f)
+            lineTo(e.x, drawY - r * 0.1f)
+            lineTo(e.x - r * 0.5f, drawY - r * 0.55f)
+            close()
+        },
+        color = AquaSpec.copy(alpha = 0.55f)
+    )
+    drawPath(iceBlock, color = AquaSpec.copy(alpha = 0.92f), style = Stroke(width = 2.6f, join = StrokeJoin.Round))
+}
+
 

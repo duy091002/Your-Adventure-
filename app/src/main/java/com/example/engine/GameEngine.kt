@@ -58,6 +58,8 @@ class GameEngine {
     private val activeAfterimages = mutableListOf<GhostAfterimage>()
     private val activeElementZones = mutableListOf<ElementZone>()
     private val activeTornadoes = mutableListOf<TornadoEntity>()
+    private val activeTsunamiWaves = mutableListOf<TsunamiWaveEntity>()
+    private val activeRainZones = mutableListOf<RainZoneEntity>()
     private val activeSpellBursts = mutableListOf<ElementSpellBurst>()
     private val activeImpactRings = mutableListOf<ImpactRing>()
     private val activeLightningBolts = mutableListOf<LightningBolt>()
@@ -88,6 +90,15 @@ class GameEngine {
     private var windSphereChargeSec = 0f
     private var windSphereTickTimer = 0f
     private var windSpherePower = 1.75f
+    private var waterSkillSlot: Int? = null
+    private var waterBranchMode: Int = 0 // 0 = tap only, 1 = Đại Hồng Thủy, 2 = Thủy Tinh Vũ
+    private var waterHoldSec = 0f
+    private var waterChargeStarted = false
+    private var waterReleaseRequested = false
+    private var waterTapPower = 1.55f
+    private var waterTier2Power = 1.95f
+    private var nextTsunamiId = 1
+    private var nextRainZoneId = 1
 
     private val campRespawnTimers = mutableMapOf<String, Float>()
     private val triggerCooldowns = mutableMapOf<String, Float>()
@@ -152,6 +163,8 @@ class GameEngine {
         activeAfterimages.clear()
         activeElementZones.clear()
         activeTornadoes.clear()
+        activeTsunamiWaves.clear()
+        activeRainZones.clear()
         activeSpellBursts.clear()
         activeImpactRings.clear()
         activeLightningBolts.clear()
@@ -177,6 +190,11 @@ class GameEngine {
         windSphereMinTimer = 0f
         windSphereChargeSec = 0f
         windSphereTickTimer = 0f
+        waterSkillSlot = null
+        waterBranchMode = 0
+        waterHoldSec = 0f
+        waterChargeStarted = false
+        waterReleaseRequested = false
         campRespawnTimers.clear()
         triggerCooldowns.clear()
         activeTriggerIds.clear()
@@ -236,6 +254,8 @@ class GameEngine {
         activeTelegraphs.clear()
         activeElementZones.clear()
         activeTornadoes.clear()
+        activeTsunamiWaves.clear()
+        activeRainZones.clear()
         activeClones.clear()
         activeThrustBeams.clear()
         activeProjectiles.forEach { it.active = false; it.hitIds.clear(); projectilePool.release(it) }
@@ -253,7 +273,8 @@ class GameEngine {
             swordComboStep = 0, swordComboResetTimer = 0f,
             isCharging = false, chargeTime = 0f, chargeRatio = 0f,
             isBreathingFire = false, fireBreathHoldSec = 0f,
-            isChargingWindSphere = false, windSphereChargeSec = 0f, windSphereChargeRatio = 0f
+            isChargingWindSphere = false, windSphereChargeSec = 0f, windSphereChargeRatio = 0f,
+            isWaterCharging = false, waterChargeMode = 0, waterChargeSec = 0f, waterChargeRatio = 0f
         )
         chargeTierReached = 0
         fireBreathSlot = null
@@ -265,6 +286,11 @@ class GameEngine {
         windSphereMinTimer = 0f
         windSphereChargeSec = 0f
         windSphereTickTimer = 0f
+        waterSkillSlot = null
+        waterBranchMode = 0
+        waterHoldSec = 0f
+        waterChargeStarted = false
+        waterReleaseRequested = false
         cameraX = player.x; cameraY = player.y
         phase = GamePhase.EXPLORING
         showBanner("ĐÃ HỒI SINH TẠI ${sp.name.uppercase()}", 2.2f)
@@ -720,6 +746,10 @@ class GameEngine {
             startWindSphere(slot)
             return
         }
+        if (equippedId == "elem_thuy") {
+            startWaterSkill(slot)
+            return
+        }
         val aim = resolveAimDirection()
         val updated = skillSystem.tryCastSkill(
             slot = slot, progress = currentProgress, stats = currentStats, player = player, aimDir = aim,
@@ -847,6 +877,9 @@ class GameEngine {
             } else {
                 windSphereReleaseRequested = true
             }
+        }
+        if (waterSkillSlot == slot) {
+            waterReleaseRequested = true
         }
     }
 
@@ -1233,6 +1266,426 @@ class GameEngine {
         shakeIntensity = maxOf(shakeIntensity, 7.5f + ratio * 7.5f)
     }
 
+    // ── Hệ Thủy 2 Bậc: Phun Nước (Ấn) + Đại Hồng Thủy / Thủy Tinh Vũ (Ấn Giữ) ──
+
+    private fun startWaterSkill(slot: Int) {
+        if (slot < 0 || slot >= currentProgress.unlockedSkillSlots) return
+        if ((skillSystem.cooldowns[slot] ?: 0f) > 0f) return
+        if (player.energy < 18f) return
+        if (fireBreathSlot != null) stopFireBreath(applyCooldown = true)
+        if (windSphereSlot != null) stopWindSphere(applyCooldown = true)
+
+        val floodLvl = currentProgress.skillLevels["elem_thuy_flood"] ?: 0
+        val rainLvl = currentProgress.skillLevels["elem_thuy_rain"] ?: 0
+        waterTapPower = SkillTreeManager.getSkillPower(currentProgress, "elem_thuy")
+        waterBranchMode = when {
+            floodLvl > 0 -> {
+                waterTier2Power = SkillTreeManager.getSkillPower(currentProgress, "elem_thuy_flood")
+                1
+            }
+            rainLvl > 0 -> {
+                waterTier2Power = SkillTreeManager.getSkillPower(currentProgress, "elem_thuy_rain")
+                2
+            }
+            else -> 0
+        }
+
+        // If no Tier 2 branch unlocked yet, fire Tier 1 cone blast immediately for zero-latency feel!
+        if (waterBranchMode == 0) {
+            fireWaterConeBlast(slot)
+            return
+        }
+
+        waterSkillSlot = slot
+        waterHoldSec = 0f
+        waterChargeStarted = false
+        waterReleaseRequested = false
+    }
+
+    private fun stopWaterSkill(applyCooldown: Boolean, cooldownBase: Float = 3.0f) {
+        val slot = waterSkillSlot
+        waterSkillSlot = null
+        waterBranchMode = 0
+        waterHoldSec = 0f
+        waterChargeStarted = false
+        waterReleaseRequested = false
+        if (player.isWaterCharging) {
+            player = player.copy(
+                isWaterCharging = false,
+                waterChargeMode = 0,
+                waterChargeSec = 0f,
+                waterChargeRatio = 0f
+            )
+        }
+        if (applyCooldown && slot != null) {
+            val cdrMult = (1f - currentStats.cooldownReduction).coerceIn(0.5f, 1f)
+            skillSystem.setCooldown(slot, cooldownBase * cdrMult)
+        }
+    }
+
+    private fun updateWaterSkill(dt: Float) {
+        val slot = waterSkillSlot ?: return
+        if (currentProgress.equippedSkills[slot] != "elem_thuy" || phase == GamePhase.DEFEAT) {
+            stopWaterSkill(applyCooldown = false)
+            return
+        }
+
+        val aim = when {
+            manualAimInput != null && (manualAimInput?.length() ?: 0f) > 0.15f -> manualAimInput!!.normalized()
+            moveInput.length() > 0.18f -> moveInput.normalized()
+            else -> resolveAimDirection()
+        }
+        val aimAngle = atan2(aim.y, aim.x)
+        waterHoldSec = (waterHoldSec + dt).coerceAtMost(3.2f)
+
+        if (waterReleaseRequested) {
+            if (!waterChargeStarted) {
+                stopWaterSkill(applyCooldown = false)
+                fireWaterConeBlast(slot)
+            } else if (waterBranchMode == 1) {
+                releaseTsunamiWave()
+            } else if (waterBranchMode == 2) {
+                releaseCrystalRain()
+            } else {
+                stopWaterSkill(applyCooldown = false)
+                fireWaterConeBlast(slot)
+            }
+            return
+        }
+
+        // Cross hold threshold -> enter visible Tier 2 charging stance
+        if (!waterChargeStarted && waterHoldSec >= 0.22f) {
+            waterChargeStarted = true
+            val accent = if (waterBranchMode == 1) Color(0xFF1F9DFF) else Color(0xFF66F0FF)
+            spawnImpactRing(player.x, player.y, 118f, accent, 0.30f, withSpikes = false)
+            burstParticles(player.x, player.y - 12f, 14, accent, 165f)
+            shakeIntensity = maxOf(shakeIntensity, 3.0f)
+        }
+
+        if (waterChargeStarted) {
+            val chargeDur = ((waterHoldSec - 0.22f).coerceAtLeast(0f))
+            val ratio = (chargeDur / 1.85f).coerceIn(0f, 1f)
+            player = player.copy(
+                facingX = aim.x,
+                facingY = aim.y,
+                isWaterCharging = true,
+                waterChargeMode = waterBranchMode,
+                waterChargeSec = chargeDur,
+                waterChargeRatio = ratio,
+                waterAimAngle = aimAngle,
+                attackTimer = 0.14f
+            )
+            // Gentle shimmering bubbles floating up while charging
+            if (Random.nextFloat() < dt * (7f + ratio * 10f)) {
+                val a = Random.nextFloat() * (Math.PI * 2f).toFloat()
+                val dist = 36f + Random.nextFloat() * (44f + ratio * 38f)
+                val pt = particlePool.obtain()
+                pt.active = true
+                pt.x = player.x + cos(a) * dist
+                pt.y = player.y + sin(a) * dist * 0.72f
+                pt.vx = cos(a) * -18f
+                pt.vy = -55f - Random.nextFloat() * 65f
+                pt.size = 4.5f + Random.nextFloat() * 4.5f
+                pt.maxLife = 0.45f + Random.nextFloat() * 0.32f
+                pt.life = pt.maxLife
+                pt.color = if (Random.nextBoolean()) Color(0xFF8BF3FF) else Color(0xFF289AFF)
+                activeParticles.add(pt)
+            }
+        }
+    }
+
+    private fun fireWaterConeBlast(slot: Int) {
+        if (player.energy < 18f) return
+        val aim = resolveAimDirection()
+        val angle = atan2(aim.y, aim.x)
+        val range = 305f
+        val halfAngle = 0.46f
+        val dmg = currentStats.attack * waterTapPower * 1.15f
+        val cdrMult = (1f - currentStats.cooldownReduction).coerceIn(0.5f, 1f)
+        skillSystem.setCooldown(slot, 3.0f * cdrMult)
+
+        player = player.copy(
+            energy = (player.energy - 18f).coerceAtLeast(0f),
+            facingX = aim.x,
+            facingY = aim.y,
+            attackTimer = 0.24f
+        )
+
+        // Cone water jet damage matching fire-cone shape (fast, pushing & slowing!)
+        for (e in activeEnemies) {
+            if (e.hp <= 0f) continue
+            if (isPointInCone(e.x, e.y, e.radius, player.x, player.y, angle, range, halfAngle)) {
+                e.slowTimer = maxOf(e.slowTimer, 2.8f)
+                damageEnemy(e, dmg, Color(0xFF39C6FF), knockback = 105f, stunSec = 0f, element = ElementType.THUY)
+            }
+        }
+
+        // Also interact with nearby Rain Zone? No, Rain reacts with Wind!
+        spawnSpellBurst(
+            ElementBurstKind.WATER_CONE_BLAST,
+            player.x + aim.x * 20f,
+            player.y + aim.y * 20f - 6f,
+            angle,
+            range,
+            Color(0xFF1F9DFF),
+            Color(0xFFD8FBFF),
+            0.46f
+        )
+        spawnImpactRing(player.x + aim.x * 65f, player.y + aim.y * 65f, 126f, Color(0xFF42D6FF), 0.30f, withSpikes = false)
+        burstParticles(player.x + aim.x * 54f, player.y + aim.y * 54f, 18, Color(0xFF8EF4FF), 260f)
+        triggerSpeedlines(0.32f)
+        shakeIntensity = maxOf(shakeIntensity, 4.8f)
+    }
+
+    private fun releaseTsunamiWave() {
+        val ratio = ((waterHoldSec - 0.22f) / 1.85f).coerceIn(0f, 1f)
+        val power = waterTier2Power
+        val cost = 34f
+        val energyNow = (player.energy - cost).coerceAtLeast(0f)
+        stopWaterSkill(applyCooldown = true, cooldownBase = 6.2f)
+
+        val aim = Vec2(cos(player.waterAimAngle), sin(player.waterAimAngle)).normalized()
+        val angle = atan2(aim.y, aim.x)
+        val startX = (player.x + aim.x * 56f).coerceIn(85f, worldWidth - 85f)
+        val startY = (player.y + aim.y * 56f).coerceIn(95f, worldHeight - 85f)
+        val waveWidth = 240f + ratio * 150f
+        val waveDepth = 86f + ratio * 38f
+        val speed = 430f + ratio * 130f
+        val duration = 1.25f + ratio * 0.42f
+        val dmg = currentStats.attack * power * (1.28f + ratio * 1.15f)
+
+        player = player.copy(
+            energy = energyNow,
+            facingX = aim.x,
+            facingY = aim.y,
+            attackTimer = 0.36f
+        )
+
+        if (activeTsunamiWaves.size >= 4) activeTsunamiWaves.removeAt(0)
+        activeTsunamiWaves.add(
+            TsunamiWaveEntity(
+                id = nextTsunamiId++,
+                x = startX, y = startY,
+                dirX = aim.x, dirY = aim.y,
+                speed = speed,
+                width = waveWidth, depth = waveDepth,
+                damage = dmg,
+                knockbackSpeed = 410f + ratio * 190f,
+                launchVel = 310f + ratio * 220f,
+                life = duration, maxLife = duration,
+                chargeRatio = ratio
+            )
+        )
+
+        spawnSpellBurst(ElementBurstKind.TSUNAMI_CRASH, startX, startY, angle, waveWidth * 0.65f, Color(0xFF0E76FF), Color(0xFFD8FCFF), 0.56f)
+        spawnImpactRing(startX, startY, waveWidth * 0.72f, Color(0xFF3BD5FF), 0.40f, withSpikes = true)
+        burstParticles(startX, startY, 30, Color(0xFF7CEEFF), 320f)
+        triggerHitstop(0.032f + ratio * 0.020f)
+        triggerSpeedlines(0.64f + ratio * 0.25f)
+        spawnDamageNumber(startX, startY - 92f, if (ratio >= 0.85f) "★ ĐẠI HỒNG THỦY!" else "HỒNG THỦY!", Color(0xFF66EEFF), true)
+        shakeIntensity = maxOf(shakeIntensity, 8.5f + ratio * 6f)
+    }
+
+    private fun releaseCrystalRain() {
+        val ratio = ((waterHoldSec - 0.22f) / 1.85f).coerceIn(0f, 1f)
+        val power = waterTier2Power
+        val cost = 32f
+        val energyNow = (player.energy - cost).coerceAtLeast(0f)
+        stopWaterSkill(applyCooldown = true, cooldownBase = 7.4f)
+
+        val zoneX = player.x.coerceIn(120f, worldWidth - 120f)
+        val zoneY = player.y.coerceIn(120f, worldHeight - 120f)
+        val radius = 215f + ratio * 105f
+        val duration = 6.5f + ratio * 3.0f
+        val tickDmg = currentStats.attack * power * (0.42f + ratio * 0.22f)
+
+        player = player.copy(energy = energyNow, attackTimer = 0.30f)
+
+        if (activeRainZones.size >= 3) activeRainZones.removeAt(0)
+        activeRainZones.add(
+            RainZoneEntity(
+                id = nextRainZoneId++,
+                x = zoneX, y = zoneY,
+                radius = radius,
+                life = duration, maxLife = duration,
+                tickDamage = tickDmg,
+                tickTimer = 0.25f,
+                launchPhase = 0.54f
+            )
+        )
+
+        spawnSpellBurst(ElementBurstKind.WATER_CRYSTAL_LAUNCH, zoneX, zoneY, 0f, radius * 0.85f, Color(0xFF42D6FF), Color(0xFFEFFFFF), 0.72f)
+        spawnImpactRing(zoneX, zoneY, radius * 0.88f, Color(0xFF56ECFF), 0.42f, withSpikes = false)
+        burstParticles(zoneX, zoneY - 24f, 28, Color(0xFF9BF6FF), 270f)
+        triggerSpeedlines(0.45f)
+        spawnDamageNumber(zoneX, zoneY - 96f, "★ THỦY TINH VŨ!", Color(0xFF7CF6FF), true)
+        shakeIntensity = maxOf(shakeIntensity, 6.2f + ratio * 3.2f)
+    }
+
+    private fun freezeRainZone(rz: RainZoneEntity) {
+        if (rz.isFrozenRain) return
+        rz.isFrozenRain = true
+        rz.life = (rz.life + 1.5f).coerceAtMost(rz.maxLife + 2.5f)
+        spawnImpactRing(rz.x, rz.y, rz.radius * 1.05f, Color(0xFFB8F8FF), 0.52f, withSpikes = true)
+        burstParticles(rz.x, rz.y - 30f, 34, Color(0xFFD6FDFF), 310f)
+        spawnDamageNumber(rz.x, rz.y - 108f, "★ MƯA BĂNG!", Color(0xFFB8F8FF), true)
+        shakeIntensity = maxOf(shakeIntensity, 7.5f)
+    }
+
+    private fun updateTsunamiWaves(dt: Float) {
+        val iter = activeTsunamiWaves.iterator()
+        while (iter.hasNext()) {
+            val w = iter.next()
+            w.life -= dt
+            if (w.life <= 0f) {
+                burstParticles(w.x, w.y, 20, Color(0xFF7CEEFF), 210f)
+                iter.remove()
+                continue
+            }
+            w.x = (w.x + w.dirX * w.speed * dt).coerceIn(70f, worldWidth - 70f)
+            w.y = (w.y + w.dirY * w.speed * dt).coerceIn(80f, worldHeight - 70f)
+
+            val perpX = -w.dirY
+            val perpY = w.dirX
+            val halfW = w.width * 0.5f
+            val halfD = w.depth * 0.55f
+
+            for (e in activeEnemies) {
+                if (e.hp <= 0f) continue
+                val relX = e.x - w.x
+                val relY = e.y - w.y
+                val along = relX * w.dirX + relY * w.dirY
+                val across = relX * perpX + relY * perpY
+                if (kotlin.math.abs(along) <= halfD + e.radius && kotlin.math.abs(across) <= halfW + e.radius) {
+                    val resist = when {
+                        e.kind == EnemyKind.BOSS -> 0.25f
+                        e.isElite -> 0.58f
+                        else -> 1.0f
+                    }
+                    // Continuously sweep & carry enemies forward with the roaring tidal wave!
+                    e.x = (e.x + w.dirX * w.knockbackSpeed * resist * dt).coerceIn(70f, worldWidth - 70f)
+                    e.y = (e.y + w.dirY * w.knockbackSpeed * resist * dt).coerceIn(80f, worldHeight - 70f)
+                    e.slowTimer = maxOf(e.slowTimer, 2.8f)
+
+                    if (e.id !in w.hitIds) {
+                        w.hitIds.add(e.id)
+                        damageEnemy(e, w.damage, Color(0xFF3FD2FF), knockback = 70f * resist, stunSec = 0.65f * resist, element = ElementType.THUY)
+                        if (e.hp > 0f) {
+                            e.airVelY = maxOf(e.airVelY, w.launchVel * resist)
+                            e.airHeight = maxOf(e.airHeight, 2f)
+                        }
+                    }
+                }
+            }
+
+            // Spray rushing foam bubbles along the giant wave front
+            w.splashTimer -= dt
+            if (w.splashTimer <= 0f) {
+                w.splashTimer = 0.045f
+                val side = (Random.nextFloat() - 0.5f) * w.width * 0.92f
+                val pt = particlePool.obtain()
+                pt.active = true
+                pt.x = w.x + perpX * side + w.dirX * 14f
+                pt.y = w.y + perpY * side + w.dirY * 14f
+                pt.vx = w.dirX * 80f + (Random.nextFloat() - 0.5f) * 90f
+                pt.vy = w.dirY * 80f - 45f - Random.nextFloat() * 55f
+                pt.size = 5f + Random.nextFloat() * 6f
+                pt.maxLife = 0.34f + Random.nextFloat() * 0.22f
+                pt.life = pt.maxLife
+                pt.color = if (Random.nextBoolean()) Color(0xFFDFFBFF) else Color(0xFF2CBFFF)
+                activeParticles.add(pt)
+            }
+        }
+    }
+
+    private fun updateRainZones(dt: Float) {
+        val iter = activeRainZones.iterator()
+        while (iter.hasNext()) {
+            val rz = iter.next()
+            if (rz.launchPhase > 0f) {
+                rz.launchPhase = (rz.launchPhase - dt).coerceAtLeast(0f)
+                if (rz.launchPhase <= 0f) {
+                    // Crystals burst in sky -> heavy downpour begins!
+                    spawnImpactRing(rz.x, rz.y, rz.radius, Color(0xFF42D6FF), 0.45f, withSpikes = false)
+                    burstParticles(rz.x, rz.y - 60f, 22, Color(0xFFA9F6FF), 240f)
+                }
+                continue
+            }
+
+            rz.life -= dt
+            if (rz.life <= 0f) {
+                iter.remove()
+                continue
+            }
+
+            // Interaction with existing Phong skills in game -> transforms into MƯA BĂNG (Freezing Ice Rain!)
+            if (!rz.isFrozenRain) {
+                val windTornadoTouch = activeTornadoes.any { t ->
+                    !t.isFireSwirl && hypot(t.x - rz.x, t.y - rz.y) <= rz.radius + t.radius * 0.85f
+                }
+                val windSphereTouch = player.isChargingWindSphere &&
+                    hypot(player.x - rz.x, player.y - rz.y) <= rz.radius + player.windSpherePullRadius * 0.65f
+                val windBurstTouch = activeSpellBursts.any { b ->
+                    (b.kind == ElementBurstKind.WIND_SWIRL || b.kind == ElementBurstKind.WIND_SPHERE_BLAST || b.kind == ElementBurstKind.TORNADO_CYCLONE) &&
+                        hypot(b.x - rz.x, b.y - rz.y) <= rz.radius + b.radius * 0.72f
+                }
+                val kimEnemyInside = activeEnemies.any { e ->
+                    e.hp > 0f && ElementType.KIM in e.marks && hypot(e.x - rz.x, e.y - rz.y) <= rz.radius + e.radius
+                }
+                if (windTornadoTouch || windSphereTouch || windBurstTouch || kimEnemyInside) {
+                    freezeRainZone(rz)
+                }
+            }
+
+            rz.tickTimer -= dt
+            if (rz.tickTimer <= 0f) {
+                rz.tickTimer = 0.42f
+                val dmg = rz.tickDamage * (if (rz.isFrozenRain) 1.35f else 1.0f)
+                val numCol = if (rz.isFrozenRain) Color(0xFFCCF8FF) else Color(0xFF42D6FF)
+                for (e in activeEnemies) {
+                    if (e.hp <= 0f) continue
+                    if (hypot(e.x - rz.x, e.y - rz.y) <= rz.radius + e.radius) {
+                        e.hp = (e.hp - dmg).coerceAtLeast(0f)
+                        e.hitFlashTimer = 0.08f
+                        e.slowTimer = maxOf(e.slowTimer, 1.4f)
+                        if (rz.isFrozenRain) {
+                            val freezeDur = if (e.kind == EnemyKind.BOSS) 0.75f else 1.85f
+                            e.freezeTimer = maxOf(e.freezeTimer, freezeDur)
+                        }
+                        spawnDamageNumber(
+                            e.x + (Random.nextFloat() - 0.5f) * 26f,
+                            e.y - e.radius - 12f,
+                            "${dmg.toInt()}",
+                            numCol,
+                            false
+                        )
+                        if (e.hp > 0f) {
+                            applyElementMark(e, ElementType.THUY)
+                        }
+                    }
+                }
+            }
+
+            rz.dropletTimer -= dt
+            if (rz.dropletTimer <= 0f) {
+                rz.dropletTimer = 0.075f
+                val a = Random.nextFloat() * (Math.PI * 2f).toFloat()
+                val d = kotlin.math.sqrt(Random.nextFloat()) * rz.radius * 0.94f
+                val pt = particlePool.obtain()
+                pt.active = true
+                pt.x = rz.x + cos(a) * d
+                pt.y = rz.y + sin(a) * d * 0.85f
+                pt.vx = (Random.nextFloat() - 0.5f) * 45f
+                pt.vy = -30f - Random.nextFloat() * 35f
+                pt.size = if (rz.isFrozenRain) 5.5f else 4.2f
+                pt.maxLife = 0.28f
+                pt.life = pt.maxLife
+                pt.color = if (rz.isFrozenRain) Color(0xFFE0FCFF) else Color(0xFF8EF4FF)
+                activeParticles.add(pt)
+            }
+        }
+    }
+
     private fun resolveAimDirection(): Vec2 {
         val manual = manualAimInput
         if (manual != null && manual.length() > 0.15f) return manual.normalized()
@@ -1414,6 +1867,9 @@ class GameEngine {
         updateClones(dt)
         updateFireBreath(dt)
         updateWindSphere(dt)
+        updateWaterSkill(dt)
+        updateTsunamiWaves(dt)
+        updateRainZones(dt)
         updateElementZones(dt)
         updateTornadoes(dt)
         updateSpellBursts(dt)
@@ -1887,6 +2343,7 @@ class GameEngine {
             e.rootTimer = (e.rootTimer - dt).coerceAtLeast(0f)
             e.slowTimer = (e.slowTimer - dt).coerceAtLeast(0f)
             e.blindTimer = (e.blindTimer - dt).coerceAtLeast(0f)
+            e.freezeTimer = (e.freezeTimer - dt).coerceAtLeast(0f)
             if (e.airHeight > 0f || e.airVelY > 0f) {
                 e.airHeight += e.airVelY * dt
                 e.airVelY -= 1280f * dt
@@ -1901,7 +2358,9 @@ class GameEngine {
                 if (e.chainTimer <= 0f) e.chainElements.clear()
             }
 
+            if (e.freezeTimer > 0f && !isImportant) continue
             val moveMult = when {
+                e.freezeTimer > 0f -> 0f
                 e.airHeight > 4f -> 0f
                 e.rootTimer > 0f -> 0f
                 e.slowTimer > 0f -> 0.45f
@@ -2121,6 +2580,7 @@ class GameEngine {
         if (newHp <= 0f) {
             stopFireBreath(applyCooldown = false)
             stopWindSphere(applyCooldown = false)
+            stopWaterSkill(applyCooldown = false)
             phase = GamePhase.DEFEAT
             showBanner("BẠN ĐÃ NGÃ GỤC", 3f)
         }
@@ -2255,6 +2715,8 @@ class GameEngine {
             triggers = triggerStates,
             elementZones = activeElementZones.map { it.copy() },
             tornadoes = activeTornadoes.map { it.copy() },
+            tsunamiWaves = activeTsunamiWaves.map { it.copy(hitIds = it.hitIds.toMutableSet()) },
+            rainZones = activeRainZones.map { it.copy() },
             spellBursts = activeSpellBursts.map { it.copy() },
             projectiles = activeProjectiles.toList(), telegraphs = activeTelegraphs.map { it.copy() },
             slashes = activeSlashes.map { it.copy() },

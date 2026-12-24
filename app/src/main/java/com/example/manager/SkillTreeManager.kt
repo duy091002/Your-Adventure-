@@ -18,10 +18,18 @@ object SkillTreeManager {
         return (progress.skillLevels[node.id] ?: 0) > 0
     }
 
+    fun getConflictingExclusiveNode(progress: PlayerProgress, node: SkillNodeData): SkillNodeData? {
+        val group = node.exclusiveGroup ?: return null
+        return GameCatalog.skillNodes.firstOrNull {
+            it.exclusiveGroup == group && it.id != node.id && (progress.skillLevels[it.id] ?: 0) > 0
+        }
+    }
+
     fun canUpgrade(progress: PlayerProgress, node: SkillNodeData): Boolean {
         if (progress.skillPoints <= 0) return false
         val currentLvl = progress.skillLevels[node.id] ?: 0
         if (currentLvl >= node.maxLevel) return false
+        if (getConflictingExclusiveNode(progress, node) != null) return false
         val prereq = node.prerequisiteId ?: return true
         return (progress.skillLevels[prereq] ?: 0) > 0
     }
@@ -44,6 +52,16 @@ object SkillTreeManager {
             skillPoints = progress.skillPoints - 1,
             skillLevels = newLevels,
             equippedSkills = newEquipped
+        )
+    }
+
+    fun resetSkills(progress: PlayerProgress): PlayerProgress {
+        val spent = progress.skillLevels.values.sum()
+        if (spent <= 0 && progress.equippedSkills.isEmpty()) return progress
+        return progress.copy(
+            skillPoints = progress.skillPoints + spent,
+            skillLevels = emptyMap(),
+            equippedSkills = emptyMap()
         )
     }
 

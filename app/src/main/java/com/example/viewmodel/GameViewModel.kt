@@ -189,6 +189,18 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun resetSkills() {
+        val current = _progress.value
+        val spent = current.skillLevels.values.sum()
+        val updated = SkillTreeManager.resetSkills(current)
+        if (updated != current) {
+            applyProgress(updated)
+            showToast("Đã hoàn lại $spent điểm kỹ năng!")
+        } else {
+            showToast("Chưa có điểm kỹ năng nào để reset.")
+        }
+    }
+
     fun craftItem(templateId: String) {
         val current = _progress.value
         val updated = EquipmentSystem.craftEquipment(current, templateId)

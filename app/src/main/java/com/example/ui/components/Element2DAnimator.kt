@@ -18,6 +18,7 @@ import com.example.engine.ElementBurstKind
 import com.example.engine.ElementSpellBurst
 import com.example.engine.ElementZone
 import com.example.engine.EnemyEntity
+import com.example.engine.PlayerState
 import com.example.engine.ProjectileEntity
 import com.example.engine.TornadoEntity
 import kotlin.math.PI
@@ -409,18 +410,9 @@ internal fun DrawScope.drawElementZone2D(z: ElementZone, time: Float) {
         drawBraidedVineRing(cx, cy, r * 0.88f, phase, fade, leafCount = if (elems.size >= 3) 8 else 6)
     }
 
-    // Layer D: HỎA cel-shaded flame jets dancing around ring & center
+    // Layer D: HỎA stylized glowing cel-shaded flame sheets + charred grass blades (matching reference screenshots!)
     if (hasHoa) {
-        val count = if (elems.size >= 3) 8 else 6
-        for (i in 0 until count) {
-            val a = (i.toFloat() / count) * (PI * 2f).toFloat() + phase * 0.55f
-            val fx = cx + cos(a) * r * 0.64f
-            val fy = cy + sin(a) * r * 0.64f
-            val fh = (26f + 16f * abs(sin(phase * 11f + i * 1.8f))) * fade
-            drawUprightCelFlame(fx, fy, width = 18f * fade, height = fh, time = phase + i)
-        }
-        // Extra central blazing ember crest for magma/fire combos
-        drawUprightCelFlame(cx, cy + 8f, width = 28f * fade, height = (46f + 14f * sin(phase * 14f)) * fade, time = phase * 1.3f)
+        drawFireGrassPatch2D(cx, cy, r, phase, fade, dense = elems.size >= 3)
     }
 
     // Layer E: KIM silky layered monochrome/cyan swirling wind ribbons
@@ -590,24 +582,230 @@ internal fun DrawScope.drawSlowWaterRippleOnEnemy(e: EnemyEntity, time: Float) {
 
 // ── 5. Shared Hand-Crafted 2D Drawing Primitives ─────────────────────────────
 
-private fun DrawScope.drawUprightCelFlame(cx: Float, baseY: Float, width: Float, height: Float, time: Float) {
-    val sway = sin(time * 16f) * (width * 0.28f)
+private fun DrawScope.drawUprightCelFlame(cx: Float, baseY: Float, width: Float, height: Float, time: Float, alpha: Float = 1f) {
+    val sway = sin(time * 16f) * (width * 0.30f)
+    val sway2 = cos(time * 13f + 0.9f) * (width * 0.22f)
+
+    // Soft radiant crimson-orange outer halo
+    drawOval(
+        brush = Brush.radialGradient(
+            listOf(Color(0xFFFF4D00).copy(alpha = 0.44f * alpha), Color(0xFFFF2200).copy(alpha = 0.14f * alpha), Color.Transparent),
+            center = Offset(cx, baseY - height * 0.36f),
+            radius = maxOf(width * 1.25f, height * 0.72f)
+        ),
+        topLeft = Offset(cx - width * 1.1f, baseY - height * 1.05f),
+        size = Size(width * 2.2f, height * 1.25f)
+    )
+
+    // Outer jagged crimson-orange flame sheet with dual flickering tongues
     val outer = Path().apply {
-        moveTo(cx - width * 0.55f, baseY)
-        cubicTo(cx - width * 0.72f, baseY - height * 0.48f, cx - width * 0.2f, baseY - height * 0.78f, cx + sway, baseY - height)
-        cubicTo(cx + width * 0.28f, baseY - height * 0.72f, cx + width * 0.72f, baseY - height * 0.45f, cx + width * 0.55f, baseY)
-        quadraticTo(cx, baseY + width * 0.22f, cx - width * 0.55f, baseY)
+        moveTo(cx - width * 0.58f, baseY + 3f)
+        cubicTo(cx - width * 0.85f, baseY - height * 0.45f, cx - width * 0.46f, baseY - height * 0.74f, cx - width * 0.28f + sway2 * 0.7f, baseY - height * 0.78f)
+        lineTo(cx - width * 0.12f + sway * 0.4f, baseY - height * 0.54f)
+        cubicTo(cx - width * 0.16f, baseY - height * 0.78f, cx + width * 0.04f, baseY - height * 0.92f, cx + sway, baseY - height * 1.08f)
+        cubicTo(cx + width * 0.24f, baseY - height * 0.80f, cx + width * 0.38f, baseY - height * 0.68f, cx + width * 0.32f + sway2, baseY - height * 0.72f)
+        cubicTo(cx + width * 0.58f, baseY - height * 0.52f, cx + width * 0.82f, baseY - height * 0.36f, cx + width * 0.58f, baseY + 3f)
+        quadraticTo(cx, baseY + width * 0.20f, cx - width * 0.58f, baseY + 3f)
         close()
     }
-    drawPath(outer, color = FireOuter)
+    drawPath(outer, color = Color(0xFFFF3600).copy(alpha = 0.92f * alpha))
+
+    // Bright mid orange-amber sheet
     val mid = Path().apply {
-        moveTo(cx - width * 0.34f, baseY - 2f)
-        cubicTo(cx - width * 0.40f, baseY - height * 0.38f, cx + sway * 0.5f, baseY - height * 0.62f, cx + sway * 0.7f, baseY - height * 0.74f)
-        cubicTo(cx + width * 0.38f, baseY - height * 0.44f, cx + width * 0.34f, baseY - height * 0.2f, cx + width * 0.34f, baseY - 2f)
+        moveTo(cx - width * 0.40f, baseY + 1f)
+        cubicTo(cx - width * 0.58f, baseY - height * 0.36f, cx - width * 0.20f, baseY - height * 0.68f, cx + sway * 0.72f, baseY - height * 0.88f)
+        cubicTo(cx + width * 0.30f, baseY - height * 0.62f, cx + width * 0.55f, baseY - height * 0.32f, cx + width * 0.40f, baseY + 1f)
         close()
     }
-    drawPath(mid, color = FireGold)
-    drawCircle(color = FireCore, radius = width * 0.18f, center = Offset(cx, baseY - height * 0.22f))
+    drawPath(mid, color = Color(0xFFFF9800).copy(alpha = 0.95f * alpha))
+
+    // Luminous yellow-gold inner tongue
+    val gold = Path().apply {
+        moveTo(cx - width * 0.25f, baseY)
+        cubicTo(cx - width * 0.34f, baseY - height * 0.28f, cx + sway * 0.35f, baseY - height * 0.54f, cx + sway * 0.45f, baseY - height * 0.68f)
+        cubicTo(cx + width * 0.28f, baseY - height * 0.42f, cx + width * 0.26f, baseY - height * 0.20f, cx + width * 0.24f, baseY)
+        close()
+    }
+    drawPath(gold, color = Color(0xFFFFE042).copy(alpha = 0.96f * alpha))
+
+    // Incandescent pale yellow-white core
+    drawOval(
+        color = Color(0xFFFFFBE0).copy(alpha = 0.95f * alpha),
+        topLeft = Offset(cx - width * 0.17f, baseY - height * 0.34f),
+        size = Size(width * 0.34f, height * 0.32f)
+    )
+}
+
+private fun DrawScope.drawFireGrassPatch2D(cx: Float, cy: Float, r: Float, time: Float, fade: Float, dense: Boolean) {
+    // Warm orange illumination pool across the ground under burning grass
+    drawCircle(
+        brush = Brush.radialGradient(
+            listOf(Color(0xFFFFB300).copy(alpha = 0.36f * fade), Color(0xFFFF3D00).copy(alpha = 0.24f * fade), Color.Transparent),
+            center = Offset(cx, cy),
+            radius = r * 1.25f
+        ),
+        radius = r * 1.25f,
+        center = Offset(cx, cy)
+    )
+
+    // Back row of tall licking stylized flames
+    val count = if (dense) 10 else 8
+    for (i in 0 until count) {
+        val a = (i.toFloat() / count) * (PI * 2f).toFloat() + sin(time * 0.8f + i) * 0.08f
+        val dist = r * (0.42f + (i % 3) * 0.22f)
+        val fx = cx + cos(a) * dist
+        val fy = cy + sin(a) * dist * 0.72f
+        val fh = (36f + 24f * abs(sin(time * 9.5f + i * 1.7f))) * fade
+        val fw = (22f + (i % 3) * 7f) * fade
+        drawUprightCelFlame(fx, fy, width = fw, height = fh, time = time + i * 0.7f, alpha = fade)
+    }
+
+    // Center blazing wall flame crest
+    drawUprightCelFlame(cx - 12f, cy + 4f, width = 34f * fade, height = (60f + 16f * sin(time * 13f)) * fade, time = time * 1.2f, alpha = fade)
+    drawUprightCelFlame(cx + 16f, cy + 10f, width = 28f * fade, height = (52f + 14f * cos(time * 11f)) * fade, time = time * 1.1f + 1f, alpha = fade)
+
+    // Iconic dark charred grass blade silhouettes overlapping the flame base (signature depth from attached screenshots!)
+    val grassDark = Color(0xFF281908).copy(alpha = 0.82f * fade)
+    val grassEdge = Color(0xFF5A3109).copy(alpha = 0.65f * fade)
+    val blades = if (dense) 16 else 12
+    for (i in 0 until blades) {
+        val bx = cx + sin(i * 2.3f) * r * 0.76f
+        val by = cy + cos(i * 1.9f) * r * 0.42f + 8f
+        val bh = (18f + (i % 4) * 7f) * fade
+        val lean = sin(time * 5.2f + i * 1.3f) * 6f + (i % 2 * 2 - 1) * 5f
+        val blade = Path().apply {
+            moveTo(bx - 3.6f, by)
+            quadraticTo(bx + lean * 0.4f, by - bh * 0.55f, bx + lean, by - bh)
+            quadraticTo(bx + lean * 0.4f + 2f, by - bh * 0.5f, bx + 3.6f, by)
+            close()
+        }
+        drawPath(blade, color = grassDark)
+        drawLine(grassEdge, Offset(bx + 1f, by - 2f), Offset(bx + lean, by - bh), strokeWidth = 1.1f)
+    }
+
+    // Rising bright glowing ember sparks popping out of the fire
+    for (s in 0 until 7) {
+        val rise = ((time * 1.35f + s * 0.27f) % 1f)
+        val sx = cx + sin(s * 3.1f + time * 2.6f) * r * 0.68f
+        val sy = cy + 6f - rise * 78f * fade
+        val sr = (3.4f + (s % 2) * 1.8f) * (1f - rise * 0.45f) * fade
+        drawCircle(color = Color(0xFFFF6D00).copy(alpha = 0.65f * (1f - rise) * fade), radius = sr * 1.8f, center = Offset(sx, sy))
+        drawCircle(color = Color(0xFFFFF6B0).copy(alpha = 0.96f * (1f - rise * 0.6f) * fade), radius = sr, center = Offset(sx, sy))
+    }
+}
+
+internal fun DrawScope.drawFlameBreathCone2D(player: PlayerState, time: Float) {
+    if (!player.isBreathingFire) return
+    val angleDeg = Math.toDegrees(player.fireBreathAngle.toDouble()).toFloat()
+    val ox = player.x
+    val oy = player.y - 6f
+    val grow = (player.fireBreathHoldSec / 2.6f).coerceIn(0f, 1f)
+    val thickness = 1f + grow * 0.72f
+    val range = player.fireBreathRange
+    val halfSpread = kotlin.math.tan(player.fireBreathHalfAngleRad.toDouble()).toFloat() * range
+
+    rotate(angleDeg, pivot = Offset(ox, oy)) {
+        // 1. Wide warm ambient ground glow illuminating the widening cone area
+        val glowCone = Path().apply {
+            moveTo(ox + 10f, oy)
+            lineTo(ox + range * 1.06f, oy - halfSpread * 1.18f)
+            quadraticTo(ox + range * 1.18f, oy, ox + range * 1.06f, oy + halfSpread * 1.18f)
+            close()
+        }
+        drawPath(
+            glowCone,
+            brush = Brush.horizontalGradient(
+                colors = listOf(Color(0xFFFF9800).copy(alpha = 0.45f + grow * 0.14f), Color(0xFFFF3D00).copy(alpha = 0.28f + grow * 0.14f), Color.Transparent),
+                startX = ox,
+                endX = ox + range * 1.18f
+            )
+        )
+
+        // 2. Outer roaring jagged crimson-orange flame jet cone
+        val f1 = sin(time * 32f) * (14f * thickness)
+        val f2 = cos(time * 28f + 1.2f) * (16f * thickness)
+        val f3 = sin(time * 24f + 2.4f) * (18f * thickness)
+        val outerCone = Path().apply {
+            moveTo(ox + 18f, oy - 8f * thickness)
+            lineTo(ox + range * 0.36f, oy - halfSpread * 0.46f + f1 * 0.4f)
+            lineTo(ox + range * 0.62f, oy - halfSpread * 0.68f - f2 * 0.5f)
+            lineTo(ox + range * 0.88f, oy - halfSpread * 0.92f + f3 * 0.5f)
+            lineTo(ox + range * 1.04f + f1, oy - halfSpread * 0.35f)
+            lineTo(ox + range * 0.94f - f2, oy)
+            lineTo(ox + range * 1.06f + f3, oy + halfSpread * 0.36f)
+            lineTo(ox + range * 0.86f, oy + halfSpread * 0.90f - f1 * 0.5f)
+            lineTo(ox + range * 0.58f, oy + halfSpread * 0.64f + f2 * 0.5f)
+            lineTo(ox + range * 0.34f, oy + halfSpread * 0.44f - f3 * 0.4f)
+            lineTo(ox + 18f, oy + 8f * thickness)
+            close()
+        }
+        drawPath(
+            outerCone,
+            brush = Brush.horizontalGradient(
+                listOf(Color(0xFFFFD633), Color(0xFFFF6D00), Color(0xFFE62B00).copy(alpha = 0.88f), Color(0xFFBF1600).copy(alpha = 0.15f)),
+                startX = ox + 18f,
+                endX = ox + range * 1.08f
+            )
+        )
+
+        // 3. Mid blazing amber-gold flame tongues streaming outward
+        val midCone = Path().apply {
+            moveTo(ox + 20f, oy - 5f * thickness)
+            lineTo(ox + range * 0.42f, oy - halfSpread * 0.34f - f2 * 0.35f)
+            lineTo(ox + range * 0.78f + f1 * 0.7f, oy - halfSpread * 0.52f)
+            lineTo(ox + range * 0.88f + f3 * 0.6f, oy)
+            lineTo(ox + range * 0.76f - f2 * 0.7f, oy + halfSpread * 0.50f)
+            lineTo(ox + range * 0.40f, oy + halfSpread * 0.34f + f1 * 0.35f)
+            lineTo(ox + 20f, oy + 5f * thickness)
+            close()
+        }
+        drawPath(
+            midCone,
+            brush = Brush.horizontalGradient(
+                listOf(Color(0xFFFFFBE0), Color(0xFFFFDD3A), Color(0xFFFF8C00).copy(alpha = 0.88f), Color.Transparent),
+                startX = ox + 20f,
+                endX = ox + range * 0.92f
+            )
+        )
+
+        // 4. White-hot roaring core nozzle jet growing thicker over hold time
+        val nozzleH = 44f * thickness
+        drawOval(
+            brush = Brush.horizontalGradient(
+                listOf(Color.White, Color(0xFFFFF6A8), Color(0xFFFFB300).copy(alpha = 0f)),
+                startX = ox + 16f,
+                endX = ox + range * (0.50f + grow * 0.10f)
+            ),
+            topLeft = Offset(ox + 16f, oy - nozzleH * 0.5f),
+            size = Size(range * 0.44f, nozzleH)
+        )
+
+        // 5. Flying stylized licking flame tongues & hot glowing spark streaks growing denser & larger
+        val puffCount = 8 + (grow * 6f).toInt()
+        for (i in 0 until puffCount) {
+            val flow = ((time * 3.8f + i * (1f / puffCount)) % 1f)
+            val px = ox + 28f + flow * (range * 0.92f)
+            val lane = ((i % 5) - 2) * 0.24f
+            val py = oy + lane * flow * halfSpread * 1.65f + sin(time * 24f + i * 1.9f) * (9f * thickness)
+            val pr = (13f + flow * (18f + grow * 14f)) * thickness * (1f - flow * 0.45f)
+            drawCircle(color = Color(0xFFFF5E00).copy(alpha = 0.78f * (1f - flow * 0.65f)), radius = pr, center = Offset(px, py))
+            drawCircle(color = Color(0xFFFFE566).copy(alpha = 0.88f * (1f - flow * 0.72f)), radius = pr * 0.56f, center = Offset(px, py))
+            drawCircle(color = Color(0xFFFFFDE6).copy(alpha = 0.90f * (1f - flow * 0.82f)), radius = pr * 0.26f, center = Offset(px, py))
+        }
+        val streakCount = 10 + (grow * 6f).toInt()
+        for (s in 0 until streakCount) {
+            val flow = ((time * 4.5f + s * 0.19f) % 1f)
+            val sx = ox + 24f + flow * range
+            val sy = oy + sin(s * 2.7f) * flow * halfSpread * 0.96f
+            drawLine(
+                color = Color(0xFFFFF4A8).copy(alpha = 0.92f * (1f - flow)),
+                start = Offset(sx - (12f + grow * 8f), sy),
+                end = Offset(sx + 6f, sy),
+                strokeWidth = (3.2f + grow * 1.4f) * (1f - flow * 0.4f),
+                cap = StrokeCap.Round
+            )
+        }
+    }
 }
 
 private fun DrawScope.drawVeinedLeaf(x: Float, y: Float, angleRad: Float, size: Float) {
@@ -899,21 +1097,35 @@ internal fun DrawScope.drawTornadoVortex2D(t: TornadoEntity, time: Float) {
     val fade = minOf(spawnScale, endFade)
     val cx = t.x
     val cy = t.y
-    val spin = time * 11.5f + t.id * 1.7f
+    val sz = t.visualScale
+    val isFire = t.isFireSwirl
+    val spin = time * (if (isFire) 13.8f else 11.5f) + t.id * 1.7f
     val leanSign = if (t.vx >= 0f) 1f else -1f
-    val baseTiltX = (t.vx * 0.14f).coerceIn(-36f, 36f) + sin(time * 9f + t.id) * 8f
+    val baseTiltX = (t.vx * 0.14f).coerceIn(-38f, 38f) + sin(time * 9f + t.id) * 9f * sz
 
     val absCol = t.absorbedElement?.color
-    val coreAqua = if (absCol != null) lerp(Color(0xFF00E5FF), absCol, 0.45f) else Color(0xFF00E5FF)
-    val mintTop = if (absCol != null) lerp(Color(0xFF4EFFC6), absCol, 0.38f) else Color(0xFF4EFFC6)
-    val deepCyan = if (absCol != null) lerp(Color(0xFF0088CC), absCol, 0.50f) else Color(0xFF0088CC)
-    val whiteGlow = Color(0xFFEFFFFF)
+    val coreAqua = when {
+        isFire -> Color(0xFFFF5900)
+        absCol != null -> lerp(Color(0xFF00E5FF), absCol, 0.45f)
+        else -> Color(0xFF00E5FF)
+    }
+    val mintTop = when {
+        isFire -> Color(0xFFFFCE26)
+        absCol != null -> lerp(Color(0xFF4EFFC6), absCol, 0.38f)
+        else -> Color(0xFF4EFFC6)
+    }
+    val deepCyan = when {
+        isFire -> Color(0xFFC41804)
+        absCol != null -> lerp(Color(0xFF0088CC), absCol, 0.50f)
+        else -> Color(0xFF0088CC)
+    }
+    val whiteGlow = if (isFire) Color(0xFFFFFCE0) else Color(0xFFEFFFFF)
 
-    // 1. Ground suction pull-radius indicator & inward curved wind streamlines
+    // 1. Ground suction pull-radius indicator & inward curved wind/fire streamlines
     val pullR = t.pullRadius * (0.85f + 0.15f * spawnScale)
     drawCircle(
         brush = Brush.radialGradient(
-            listOf(coreAqua.copy(alpha = 0.26f * fade), coreAqua.copy(alpha = 0.08f * fade), Color.Transparent),
+            listOf(coreAqua.copy(alpha = (if (isFire) 0.36f else 0.26f) * fade), coreAqua.copy(alpha = 0.08f * fade), Color.Transparent),
             center = Offset(cx, cy),
             radius = pullR
         ),
@@ -921,12 +1133,11 @@ internal fun DrawScope.drawTornadoVortex2D(t: TornadoEntity, time: Float) {
         center = Offset(cx, cy)
     )
     drawCircle(
-        color = mintTop.copy(alpha = 0.36f * fade),
+        color = mintTop.copy(alpha = (if (isFire) 0.58f else 0.36f) * fade),
         radius = pullR,
         center = Offset(cx, cy),
-        style = Stroke(width = 2.6f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(22f, 18f), phase = -time * 120f))
+        style = Stroke(width = if (isFire) 3.4f else 2.6f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(22f, 18f), phase = -time * 140f))
     )
-    // Inward suction arcs spinning around the ground
     for (i in 0 until 4) {
         val a = spin * 0.7f + i * (PI.toFloat() * 0.5f)
         val rStart = pullR * 0.90f
@@ -941,52 +1152,61 @@ internal fun DrawScope.drawTornadoVortex2D(t: TornadoEntity, time: Float) {
                 cy + sin(a + 1.05f) * rEnd
             )
         }
-        drawPath(pullPath, color = whiteGlow.copy(alpha = 0.42f * fade), style = Stroke(width = 3.0f, cap = StrokeCap.Round))
+        drawPath(pullPath, color = whiteGlow.copy(alpha = 0.48f * fade), style = Stroke(width = if (isFire) 4.0f else 3.0f, cap = StrokeCap.Round))
     }
 
-    // 2. Soft dark ambient core glow rising behind the funnel
-    val funnelH = 268f * (0.55f + 0.45f * spawnScale)
+    // 2. Towering ambient glow rising behind the funnel
+    val funnelH = 268f * sz * (0.55f + 0.45f * spawnScale)
     drawOval(
         brush = Brush.radialGradient(
-            listOf(coreAqua.copy(alpha = 0.34f * fade), deepCyan.copy(alpha = 0.16f * fade), Color.Transparent),
+            listOf(coreAqua.copy(alpha = (if (isFire) 0.46f else 0.34f) * fade), deepCyan.copy(alpha = 0.20f * fade), Color.Transparent),
             center = Offset(cx + baseTiltX * 0.45f, cy - funnelH * 0.44f),
-            radius = funnelH * 0.65f
+            radius = funnelH * 0.68f
         ),
-        topLeft = Offset(cx + baseTiltX * 0.45f - 115f, cy - funnelH * 0.98f),
-        size = Size(230f, funnelH * 1.08f)
+        topLeft = Offset(cx + baseTiltX * 0.45f - 118f * sz, cy - funnelH * 0.98f),
+        size = Size(236f * sz, funnelH * 1.08f)
     )
 
-    // 3. Swirling warm brown ground dust clouds & tumbling rock pebbles (back layer)
-    val dustLight = Color(0xFFB3947C)
-    val dustMid = Color(0xFF8C6C54)
-    val dustDark = Color(0xFF5D4636)
+    // 3. Swirling dust clouds (warm tan for Wind, charred ash/ember glow + roaring ground flame sheets for Fire!)
+    val dustLight = if (isFire) Color(0xFFFF7A26) else Color(0xFFB3947C)
+    val dustMid = if (isFire) Color(0xFF7A2D1B) else Color(0xFF8C6C54)
+    val dustDark = if (isFire) Color(0xFF3E180F) else Color(0xFF5D4636)
     for (i in 0 until 7) {
         val ang = spin * 0.55f + i * (PI.toFloat() * 2f / 7f)
-        val dist = 34f + (i % 3) * 28f
+        val dist = (34f + (i % 3) * 28f) * sz
         val puffX = cx + cos(ang) * dist * 1.25f
         val puffY = cy + sin(ang) * dist * 0.34f + 4f
-        val puffR = (20f + (i % 3) * 8f) * fade
-        drawCircle(color = dustDark.copy(alpha = 0.36f * fade), radius = puffR * 1.08f, center = Offset(puffX, puffY + 3f))
-        drawCircle(color = (if (i % 2 == 0) dustLight else dustMid).copy(alpha = 0.64f * fade), radius = puffR, center = Offset(puffX, puffY))
+        val puffR = (20f + (i % 3) * 8f) * sz * fade
+        drawCircle(color = dustDark.copy(alpha = 0.42f * fade), radius = puffR * 1.08f, center = Offset(puffX, puffY + 3f))
+        drawCircle(color = (if (i % 2 == 0) dustLight else dustMid).copy(alpha = (if (isFire) 0.56f else 0.64f) * fade), radius = puffR, center = Offset(puffX, puffY))
+    }
+    if (isFire) {
+        // Blazing grass-fire flame ring licking up around the Fire Tornado base!
+        for (f in 0 until 8) {
+            val fa = spin * 0.42f + f * (PI.toFloat() * 2f / 8f)
+            val fx = cx + cos(fa) * 58f * sz
+            val fy = cy + sin(fa) * 20f * sz + 4f
+            drawUprightCelFlame(fx, fy, width = 28f * sz * fade, height = (48f + 22f * abs(sin(time * 12f + f * 1.4f))) * sz * fade, time = time + f, alpha = fade)
+        }
     }
 
-    // 4. Towering tapered glowing funnel core body (narrow base -> flared mint-emerald top)
+    // 4. Towering tapered glowing funnel core body (narrow base -> giant flared top)
     val funnelPath = Path().apply {
-        val baseHalfW = 28f * fade
-        val topHalfW = 104f * fade
+        val baseHalfW = 28f * sz * fade
+        val topHalfW = 104f * sz * fade
         moveTo(cx - baseHalfW, cy + 6f)
         cubicTo(
-            cx - 46f + baseTiltX * 0.3f, cy - funnelH * 0.36f,
-            cx - 98f + baseTiltX * 0.72f, cy - funnelH * 0.72f,
+            cx - 46f * sz + baseTiltX * 0.3f, cy - funnelH * 0.36f,
+            cx - 98f * sz + baseTiltX * 0.72f, cy - funnelH * 0.72f,
             cx - topHalfW + baseTiltX, cy - funnelH
         )
         quadraticTo(
-            cx + baseTiltX, cy - funnelH - 22f,
+            cx + baseTiltX, cy - funnelH - 22f * sz,
             cx + topHalfW + baseTiltX, cy - funnelH
         )
         cubicTo(
-            cx + 88f + baseTiltX * 0.72f, cy - funnelH * 0.72f,
-            cx + 50f + baseTiltX * 0.3f, cy - funnelH * 0.36f,
+            cx + 88f * sz + baseTiltX * 0.72f, cy - funnelH * 0.72f,
+            cx + 50f * sz + baseTiltX * 0.3f, cy - funnelH * 0.36f,
             cx + baseHalfW, cy + 6f
         )
         close()
@@ -995,9 +1215,9 @@ internal fun DrawScope.drawTornadoVortex2D(t: TornadoEntity, time: Float) {
         path = funnelPath,
         brush = Brush.verticalGradient(
             colors = listOf(
-                mintTop.copy(alpha = 0.56f * fade),
-                coreAqua.copy(alpha = 0.68f * fade),
-                deepCyan.copy(alpha = 0.50f * fade)
+                mintTop.copy(alpha = (if (isFire) 0.70f else 0.56f) * fade),
+                coreAqua.copy(alpha = (if (isFire) 0.78f else 0.68f) * fade),
+                deepCyan.copy(alpha = (if (isFire) 0.66f else 0.50f) * fade)
             ),
             startY = cy - funnelH,
             endY = cy + 6f
@@ -1006,18 +1226,18 @@ internal fun DrawScope.drawTornadoVortex2D(t: TornadoEntity, time: Float) {
 
     // Bright twisting inner vortex column
     val corePath = Path().apply {
-        val baseW = 12f * fade
-        val topW = 48f * fade
+        val baseW = 12f * sz * fade
+        val topW = 48f * sz * fade
         moveTo(cx - baseW, cy + 2f)
         cubicTo(
-            cx - 26f + baseTiltX * 0.35f, cy - funnelH * 0.35f,
-            cx - 52f + baseTiltX * 0.72f, cy - funnelH * 0.72f,
+            cx - 26f * sz + baseTiltX * 0.35f, cy - funnelH * 0.35f,
+            cx - 52f * sz + baseTiltX * 0.72f, cy - funnelH * 0.72f,
             cx - topW + baseTiltX, cy - funnelH * 0.96f
         )
         lineTo(cx + topW + baseTiltX, cy - funnelH * 0.96f)
         cubicTo(
-            cx + 42f + baseTiltX * 0.72f, cy - funnelH * 0.72f,
-            cx + 22f + baseTiltX * 0.35f, cy - funnelH * 0.35f,
+            cx + 42f * sz + baseTiltX * 0.72f, cy - funnelH * 0.72f,
+            cx + 22f * sz + baseTiltX * 0.35f, cy - funnelH * 0.35f,
             cx + baseW, cy + 2f
         )
         close()
@@ -1025,27 +1245,26 @@ internal fun DrawScope.drawTornadoVortex2D(t: TornadoEntity, time: Float) {
     drawPath(
         path = corePath,
         brush = Brush.verticalGradient(
-            listOf(whiteGlow.copy(alpha = 0.65f * fade), coreAqua.copy(alpha = 0.45f * fade), whiteGlow.copy(alpha = 0.25f * fade)),
+            listOf(whiteGlow.copy(alpha = (if (isFire) 0.78f else 0.65f) * fade), coreAqua.copy(alpha = 0.50f * fade), whiteGlow.copy(alpha = 0.32f * fade)),
             startY = cy - funnelH,
             endY = cy
         )
     )
 
     // 5. Stacked spiraling glowing ribbon bands ascending the funnel
-    val layers = 8
+    val layers = if (isFire) 9 else 8
     for (i in 0 until layers) {
         val frac = i.toFloat() / (layers - 1)
         val layerY = cy - 10f - frac * (funnelH - 12f)
-        val layerX = cx + baseTiltX * frac + sin(spin * 0.85f + i * 1.15f) * (6f + frac * 10f)
-        val rx = (28f + frac * 78f) * (0.65f + 0.35f * spawnScale)
+        val layerX = cx + baseTiltX * frac + sin(spin * 0.85f + i * 1.15f) * (6f + frac * 10f) * sz
+        val rx = (28f + frac * 78f) * sz * (0.65f + 0.35f * spawnScale)
         val ry = rx * (0.28f + frac * 0.06f)
         val ribbonCol = lerp(coreAqua, mintTop, frac)
-        val rotDeg = ((time * (420f - frac * 140f)) * leanSign + i * 68f) % 360f
-        val strokeW = (11f + frac * 10f) * fade
+        val rotDeg = ((time * ((if (isFire) 500f else 420f) - frac * 140f)) * leanSign + i * 68f) % 360f
+        val strokeW = (11f + frac * 10f) * sz * fade
 
-        // Soft outer glow arc
         drawArc(
-            color = ribbonCol.copy(alpha = 0.48f * fade),
+            color = ribbonCol.copy(alpha = (if (isFire) 0.62f else 0.48f) * fade),
             startAngle = rotDeg,
             sweepAngle = 215f,
             useCenter = false,
@@ -1053,9 +1272,8 @@ internal fun DrawScope.drawTornadoVortex2D(t: TornadoEntity, time: Float) {
             size = Size(rx * 2f, ry * 2f),
             style = Stroke(width = strokeW * 1.45f, cap = StrokeCap.Round)
         )
-        // Bright crisp cyan/mint ribbon arc
         drawArc(
-            color = lerp(ribbonCol, whiteGlow, 0.35f).copy(alpha = 0.86f * fade),
+            color = lerp(ribbonCol, whiteGlow, 0.35f).copy(alpha = 0.90f * fade),
             startAngle = rotDeg + 20f,
             sweepAngle = 165f,
             useCenter = false,
@@ -1063,62 +1281,62 @@ internal fun DrawScope.drawTornadoVortex2D(t: TornadoEntity, time: Float) {
             size = Size(rx * 1.92f, ry * 1.92f),
             style = Stroke(width = strokeW * 0.72f, cap = StrokeCap.Round)
         )
-        // Crisp silky white highlight edge
         drawArc(
-            color = whiteGlow.copy(alpha = 0.92f * fade),
+            color = whiteGlow.copy(alpha = 0.94f * fade),
             startAngle = rotDeg + 50f,
             sweepAngle = 98f,
             useCenter = false,
             topLeft = Offset(layerX - rx * 0.94f, layerY - ry * 0.94f),
             size = Size(rx * 1.88f, ry * 1.88f),
-            style = Stroke(width = (3.4f + frac * 2f) * fade, cap = StrokeCap.Round)
+            style = Stroke(width = (3.4f + frac * 2f) * sz * fade, cap = StrokeCap.Round)
         )
     }
 
-    // 6. Signature sweeping horizontal crescent wind blades whipping across the funnel!
+    // 6. Sweeping horizontal crescent blades (fiery orange-gold crescents when Fire Tornado!)
     val bladeSpecs = listOf(
-        Triple(0.32f, 118f, 1.0f),
-        Triple(0.54f, 134f, -1.0f),
-        Triple(0.74f, 112f, 1.0f)
+        Triple(0.32f, 118f * sz, 1.0f),
+        Triple(0.54f, 134f * sz, -1.0f),
+        Triple(0.74f, 112f * sz, 1.0f)
     )
     bladeSpecs.forEachIndexed { idx, (hFrac, span, dir) ->
-        val by = cy - funnelH * hFrac + sin(time * 12f + idx * 2.1f) * 8f
+        val by = cy - funnelH * hFrac + sin(time * 12f + idx * 2.1f) * 8f * sz
         val bx = cx + baseTiltX * hFrac
         val pulseAngle = sin(time * 9f + idx * 2.0f) * 14f * dir
         withTransform({ rotate(pulseAngle, pivot = Offset(bx, by)) }) {
             val slashPath = Path().apply {
-                moveTo(bx - span * dir, by + 12f)
-                quadraticTo(bx, by - 36f - idx * 4f, bx + span * 1.08f * dir, by + 8f)
-                quadraticTo(bx + span * 0.1f * dir, by - 14f - idx * 3f, bx - span * dir, by + 12f)
+                moveTo(bx - span * dir, by + 12f * sz)
+                quadraticTo(bx, by - (36f + idx * 4f) * sz, bx + span * 1.08f * dir, by + 8f * sz)
+                quadraticTo(bx + span * 0.1f * dir, by - (14f + idx * 3f) * sz, bx - span * dir, by + 12f * sz)
                 close()
             }
-            drawPath(slashPath, color = coreAqua.copy(alpha = 0.68f * fade))
+            drawPath(slashPath, color = coreAqua.copy(alpha = (if (isFire) 0.80f else 0.68f) * fade))
             val innerBlade = Path().apply {
-                moveTo(bx - span * 0.85f * dir, by + 6f)
-                quadraticTo(bx, by - 28f - idx * 3f, bx + span * 0.92f * dir, by + 4f)
-                quadraticTo(bx, by - 18f - idx * 2f, bx - span * 0.85f * dir, by + 6f)
+                moveTo(bx - span * 0.85f * dir, by + 6f * sz)
+                quadraticTo(bx, by - (28f + idx * 3f) * sz, bx + span * 0.92f * dir, by + 4f * sz)
+                quadraticTo(bx, by - (18f + idx * 2f) * sz, bx - span * 0.85f * dir, by + 6f * sz)
                 close()
             }
-            drawPath(innerBlade, color = whiteGlow.copy(alpha = 0.90f * fade))
+            drawPath(innerBlade, color = whiteGlow.copy(alpha = 0.92f * fade))
         }
     }
 
-    // 7. Tumbling dark-outlined rock pebbles orbiting low in the dust ring
+    // 7. Tumbling dark-outlined rock pebbles (glowing volcanic magma rocks in Fire Tornado!)
     for (p in 0 until 5) {
         val pa = spin * 0.95f + p * 1.25f
-        val px = cx + cos(pa) * (42f + (p % 2) * 32f)
-        val py = cy + sin(pa) * 20f - (abs(sin(time * 8f + p * 1.7f)) * 22f)
-        drawFacetedBoulder(px, py, 7.5f + (p % 3) * 2.5f, time * 8f + p, magma = false)
+        val px = cx + cos(pa) * (42f + (p % 2) * 32f) * sz
+        val py = cy + sin(pa) * 20f * sz - (abs(sin(time * 8f + p * 1.7f)) * 22f * sz)
+        drawFacetedBoulder(px, py, (7.5f + (p % 3) * 2.5f) * sz, time * 8f + p, magma = isFire)
     }
 
-    // 8. Sparkling floating turquoise wind motes ascending around the upper funnel
-    for (m in 0 until 8) {
-        val ma = spin * 0.45f + m * (PI.toFloat() * 2f / 8f)
-        val rise = ((time * 1.1f + m * 0.31f) % 1f)
-        val mx = cx + baseTiltX * (0.4f + rise * 0.6f) + cos(ma) * (62f + rise * 78f)
-        val my = cy - funnelH * (0.28f + rise * 0.78f)
-        val mr = (4.0f + (m % 2) * 2.4f) * (1f - rise * 0.4f) * fade
-        drawCircle(color = mintTop.copy(alpha = 0.55f * fade), radius = mr * 2.1f, center = Offset(mx, my))
+    // 8. Sparkling floating turquoise wind motes OR blazing rising golden ember sparks!
+    val moteCount = if (isFire) 12 else 8
+    for (m in 0 until moteCount) {
+        val ma = spin * 0.45f + m * (PI.toFloat() * 2f / moteCount)
+        val rise = ((time * (if (isFire) 1.5f else 1.1f) + m * 0.27f) % 1f)
+        val mx = cx + baseTiltX * (0.4f + rise * 0.6f) + cos(ma) * (62f + rise * 82f) * sz
+        val my = cy - funnelH * (0.20f + rise * 0.84f)
+        val mr = (4.0f + (m % 2) * 2.6f) * sz * (1f - rise * 0.4f) * fade
+        drawCircle(color = (if (isFire) coreAqua else mintTop).copy(alpha = 0.60f * fade), radius = mr * 2.1f, center = Offset(mx, my))
         drawCircle(color = whiteGlow.copy(alpha = 0.96f * fade), radius = mr, center = Offset(mx, my))
     }
 }

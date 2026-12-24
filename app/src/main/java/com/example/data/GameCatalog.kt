@@ -260,9 +260,9 @@ object GameCatalog {
             name = "Phun Lửa",
             branch = SkillBranch.ELEMENTAL,
             type = SkillType.ACTIVE,
-            description = "Phun luồng lửa rực cháy hình nón phía trước, để lại vùng cháy nhẹ & gắn Ấn Hỏa.",
+            description = "Ấn/giữ để thổi lửa hình nón liên tục (tốn mana), đốt cháy mặt đất & hợp với Lốc Xoáy tạo Lốc Xoáy Lửa khổng lồ!",
             maxLevel = 5, tier = 0, column = -1,
-            energyCost = 22f, cooldownSec = 4.2f,
+            energyCost = 8f, cooldownSec = 2.0f,
             basePower = 1.65f, powerPerLevel = 0.28f,
             element = ElementType.HOA, shortLabel = "LỬA"
         ),

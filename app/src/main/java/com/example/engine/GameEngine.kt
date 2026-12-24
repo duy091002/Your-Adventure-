@@ -73,6 +73,15 @@ class GameEngine {
     private var nextVfxSeed = 1
     private var chargeParticleTimer = 0f
     private var chargeTierReached = 0
+    private var fireBreathSlot: Int? = null
+    private var fireBreathReleaseRequested = false
+    private var fireBreathMinTimer = 0f
+    private var fireBreathDmgTimer = 0f
+    private var fireBreathZoneTimer = 0f
+    private var fireBreathSparkTimer = 0f
+    private var fireBreathHoldSec = 0f
+    private var fireBreathPower = 1.65f
+    private val fireBreathManaPerSec = 24f
 
     private val campRespawnTimers = mutableMapOf<String, Float>()
     private val triggerCooldowns = mutableMapOf<String, Float>()
@@ -150,6 +159,13 @@ class GameEngine {
         auraBoltTimer = 0f
         chargeParticleTimer = 0f
         chargeTierReached = 0
+        fireBreathSlot = null
+        fireBreathReleaseRequested = false
+        fireBreathMinTimer = 0f
+        fireBreathDmgTimer = 0f
+        fireBreathZoneTimer = 0f
+        fireBreathSparkTimer = 0f
+        fireBreathHoldSec = 0f
         campRespawnTimers.clear()
         triggerCooldowns.clear()
         activeTriggerIds.clear()
@@ -224,9 +240,14 @@ class GameEngine {
             energy = currentStats.maxEnergy, maxEnergy = currentStats.maxEnergy,
             invulnTimer = 1.4f, shield = 0f, shieldTimer = 0f,
             swordComboStep = 0, swordComboResetTimer = 0f,
-            isCharging = false, chargeTime = 0f, chargeRatio = 0f
+            isCharging = false, chargeTime = 0f, chargeRatio = 0f,
+            isBreathingFire = false, fireBreathHoldSec = 0f
         )
         chargeTierReached = 0
+        fireBreathSlot = null
+        fireBreathReleaseRequested = false
+        fireBreathMinTimer = 0f
+        fireBreathHoldSec = 0f
         cameraX = player.x; cameraY = player.y
         phase = GamePhase.EXPLORING
         showBanner("ĐÃ HỒI SINH TẠI ${sp.name.uppercase()}", 2.2f)
@@ -673,6 +694,11 @@ class GameEngine {
 
     fun triggerSkill(slot: Int) {
         if (phase == GamePhase.DEFEAT) return
+        val equippedId = currentProgress.equippedSkills[slot]
+        if (equippedId == "elem_hoa") {
+            startFireBreath(slot)
+            return
+        }
         val aim = resolveAimDirection()
         val updated = skillSystem.tryCastSkill(
             slot = slot, progress = currentProgress, stats = currentStats, player = player, aimDir = aim,
@@ -783,6 +809,216 @@ class GameEngine {
                 "tech_shadow_clone" -> { /* emitted in spawnShadowClones */ }
                 else -> spawnImpactRing(player.x, player.y, 128f, accent, 0.34f, withSpikes = true)
             }
+        }
+    }
+
+    fun releaseSkill(slot: Int) {
+        if (fireBreathSlot == slot) {
+            if (fireBreathMinTimer <= 0f) {
+                stopFireBreath(applyCooldown = true)
+            } else {
+                fireBreathReleaseRequested = true
+            }
+        }
+    }
+
+    private fun startFireBreath(slot: Int) {
+        if (slot < 0 || slot >= currentProgress.unlockedSkillSlots) return
+        if ((skillSystem.cooldowns[slot] ?: 0f) > 0f) return
+        if (player.energy < 8f) return
+
+        val aim = resolveAimDirection()
+        val aimAngle = atan2(aim.y, aim.x)
+        fireBreathSlot = slot
+        fireBreathReleaseRequested = false
+        fireBreathMinTimer = 0.28f
+        fireBreathDmgTimer = 0f
+        fireBreathZoneTimer = 0.05f
+        fireBreathSparkTimer = 0f
+        fireBreathHoldSec = 0f
+        fireBreathPower = SkillTreeManager.getSkillPower(currentProgress, "elem_hoa")
+
+        player = player.copy(
+            energy = (player.energy - 8f).coerceAtLeast(0f),
+            facingX = aim.x,
+            facingY = aim.y,
+            isBreathingFire = true,
+            fireBreathAngle = aimAngle,
+            fireBreathRange = 250f,
+            fireBreathHalfAngleRad = 0.36f,
+            fireBreathHoldSec = 0f,
+            attackTimer = 0.22f
+        )
+        spawnImpactRing(player.x + aim.x * 46f, player.y + aim.y * 46f, 92f, EmberOrange, 0.26f, withSpikes = false)
+        shakeIntensity = maxOf(shakeIntensity, 3.8f)
+    }
+
+    private fun stopFireBreath(applyCooldown: Boolean) {
+        val slot = fireBreathSlot
+        fireBreathSlot = null
+        fireBreathReleaseRequested = false
+        fireBreathMinTimer = 0f
+        fireBreathHoldSec = 0f
+        if (player.isBreathingFire) {
+            player = player.copy(isBreathingFire = false, fireBreathHoldSec = 0f)
+        }
+        if (applyCooldown && slot != null) {
+            val cdrMult = (1f - currentStats.cooldownReduction).coerceIn(0.5f, 1f)
+            skillSystem.setCooldown(slot, 1.9f * cdrMult)
+        }
+    }
+
+    private fun updateFireBreath(dt: Float) {
+        val slot = fireBreathSlot ?: return
+        if (currentProgress.equippedSkills[slot] != "elem_hoa" || phase == GamePhase.DEFEAT) {
+            stopFireBreath(applyCooldown = false)
+            return
+        }
+
+        fireBreathMinTimer = (fireBreathMinTimer - dt).coerceAtLeast(0f)
+        if (fireBreathReleaseRequested && fireBreathMinTimer <= 0f) {
+            stopFireBreath(applyCooldown = true)
+            return
+        }
+
+        // Continuously consume mana while channeling (compensates passive regen so net drain is ~24/s)
+        val newEnergy = (player.energy - (fireBreathManaPerSec + currentStats.energyRegen) * dt).coerceAtLeast(0f)
+        if (newEnergy <= 0.1f) {
+            player = player.copy(energy = 0f)
+            stopFireBreath(applyCooldown = true)
+            return
+        }
+
+        // Smoothly steer the flame cone toward active movement/manual aim or facing
+        val steer = when {
+            manualAimInput != null && (manualAimInput?.length() ?: 0f) > 0.15f -> manualAimInput!!.normalized()
+            moveInput.length() > 0.18f -> moveInput.normalized()
+            else -> Vec2(player.facingX, player.facingY).normalized()
+        }
+        val angle = atan2(steer.y, steer.x)
+        fireBreathHoldSec += dt
+        val grow = (fireBreathHoldSec / 2.6f).coerceIn(0f, 1f)
+        val range = 250f + grow * 215f
+        val halfAngle = 0.36f + grow * 0.40f
+
+        player = player.copy(
+            energy = newEnergy,
+            facingX = steer.x,
+            facingY = steer.y,
+            fireBreathAngle = angle,
+            fireBreathRange = range,
+            fireBreathHalfAngleRad = halfAngle,
+            fireBreathHoldSec = fireBreathHoldSec,
+            isBreathingFire = true,
+            attackTimer = 0.15f
+        )
+
+        // GIÓ + HỎA reaction: ignite any Tornado touching the flame cone into a GIANT FIRE TORNADO!
+        for (t in activeTornadoes) {
+            if (isPointInCone(t.x, t.y, t.radius * 0.85f, player.x, player.y, angle, range + 45f, halfAngle + 0.16f)) {
+                igniteTornado(t)
+            }
+        }
+
+        // Periodic rapid burn damage + ElementType.HOA marks inside the cone
+        fireBreathDmgTimer -= dt
+        if (fireBreathDmgTimer <= 0f) {
+            fireBreathDmgTimer = 0.14f
+            val dmg = currentStats.attack * fireBreathPower * (0.28f + grow * 0.12f)
+            for (e in activeEnemies) {
+                if (e.hp <= 0f) continue
+                if (isPointInCone(e.x, e.y, e.radius, player.x, player.y, angle, range, halfAngle)) {
+                    damageEnemy(e, dmg, EmberOrange, knockback = 12f + grow * 10f, stunSec = 0f, element = ElementType.HOA)
+                }
+            }
+            shakeIntensity = maxOf(shakeIntensity, 1.6f + grow * 2.2f)
+        }
+
+        // Leave glowing cel-shaded grass fire patches expanding along the widening cone path
+        fireBreathZoneTimer -= dt
+        if (fireBreathZoneTimer <= 0f) {
+            fireBreathZoneTimer = (0.34f - grow * 0.08f).coerceAtLeast(0.24f)
+            val dist = (115f + Random.nextFloat() * (range * 0.56f))
+            val spread = (Random.nextFloat() - 0.5f) * halfAngle * 1.15f
+            val zx = (player.x + cos(angle + spread) * dist).coerceIn(85f, worldWidth - 85f)
+            val zy = (player.y + sin(angle + spread) * dist).coerceIn(95f, worldHeight - 85f)
+            if (activeElementZones.size >= 16) activeElementZones.removeAt(0)
+            activeElementZones.add(
+                ElementZone(
+                    id = nextZoneId++,
+                    name = "Lửa Cháy",
+                    x = zx, y = zy,
+                    radius = (74f + grow * 34f) + Random.nextFloat() * 18f,
+                    color = EmberOrange,
+                    life = 3.2f, maxLife = 3.2f,
+                    dotDamage = currentStats.attack * (0.24f + grow * 0.08f),
+                    tickTimer = 0.25f,
+                    elements = setOf(ElementType.HOA)
+                )
+            )
+        }
+
+        // Continuous flickering ember sparks rushing out inside the widening flame cone
+        fireBreathSparkTimer -= dt
+        if (fireBreathSparkTimer <= 0f) {
+            fireBreathSparkTimer = (0.055f - grow * 0.018f).coerceAtLeast(0.032f)
+            val burstCount = if (grow > 0.55f) 2 else 1
+            repeat(burstCount) {
+                val a = angle + (Random.nextFloat() - 0.5f) * halfAngle * 1.85f
+                val spd = (260f + grow * 140f) + Random.nextFloat() * 190f
+                val p = particlePool.obtain()
+                p.active = true
+                p.x = player.x + cos(angle) * 28f
+                p.y = player.y + sin(angle) * 28f - 4f
+                p.vx = cos(a) * spd
+                p.vy = sin(a) * spd - 20f
+                p.size = (4.5f + grow * 3.8f) + Random.nextFloat() * 5.0f
+                p.life = 0.38f + grow * 0.16f + Random.nextFloat() * 0.24f
+                p.maxLife = p.life
+                p.color = when (Random.nextInt(3)) {
+                    0 -> Color(0xFFFFF4A3)
+                    1 -> EmberGold
+                    else -> Color(0xFFFF4500)
+                }
+                activeParticles.add(p)
+            }
+        }
+    }
+
+    private fun isPointInCone(
+        px: Float, py: Float, entityRadius: Float,
+        ox: Float, oy: Float, coneAngle: Float,
+        range: Float, halfAngle: Float
+    ): Boolean {
+        val dx = px - ox
+        val dy = py - oy
+        val dist = hypot(dx, dy)
+        if (dist > range + entityRadius) return false
+        if (dist < entityRadius + 28f) return true
+        var diff = atan2(dy, dx) - coneAngle
+        while (diff > Math.PI) diff -= (Math.PI * 2.0).toFloat()
+        while (diff < -Math.PI) diff += (Math.PI * 2.0).toFloat()
+        val angPad = (entityRadius / dist.coerceAtLeast(1f)).coerceAtMost(0.42f)
+        return kotlin.math.abs(diff) <= halfAngle + angPad
+    }
+
+    private fun igniteTornado(t: TornadoEntity) {
+        if (!t.isFireSwirl) {
+            t.isFireSwirl = true
+            t.absorbedElement = ElementType.HOA
+            t.radius *= 1.46f
+            t.pullRadius *= 1.38f
+            t.tickDamage *= 1.85f
+            t.life = (t.life + 1.8f).coerceAtMost(t.maxLife + 2.4f)
+            spawnImpactRing(t.x, t.y, t.radius * 1.9f, Color(0xFFFF5500), 0.44f, withSpikes = true, isDarkFlame = false)
+            spawnGroundCrack(t.x, t.y, t.radius * 1.35f, EmberGold, 2.8f)
+            burstParticles(t.x, t.y - 24f, 28, EmberGold, 260f)
+            burstParticles(t.x, t.y, 18, Color(0xFFFF3B00), 220f)
+            spawnDamageNumber(t.x, t.y - 125f, "★ LỐC XOÁY LỬA!", EmberGold, true)
+            shakeIntensity = maxOf(shakeIntensity, 9.5f)
+        } else {
+            // Fanning an already ignited Fire Tornado keeps it blazing longer!
+            t.life = (t.life + 0.04f).coerceAtMost(t.maxLife + 2.4f)
         }
     }
 
@@ -965,6 +1201,7 @@ class GameEngine {
         }
 
         updateClones(dt)
+        updateFireBreath(dt)
         updateElementZones(dt)
         updateTornadoes(dt)
         updateSpellBursts(dt)
@@ -1307,6 +1544,23 @@ class GameEngine {
                 t.y = nextY
             }
 
+            // Smoothly enlarge visual height & width when transformed into Fire Tornado (Gió + Hỏa)
+            val targetScale = if (t.isFireSwirl) 1.48f else 1.0f
+            t.visualScale += (targetScale - t.visualScale) * (dt * 4.5f).coerceIn(0f, 1f)
+
+            // Also ignite if tornado sweeps over an active Fire Zone or touches a Fire Projectile
+            if (!t.isFireSwirl) {
+                val touchedFireZone = activeElementZones.any { z ->
+                    ElementType.HOA in z.elements && hypot(z.x - t.x, z.y - t.y) <= z.radius + t.radius * 0.72f
+                }
+                val touchedFireProj = activeProjectiles.any { p ->
+                    p.active && p.element == ElementType.HOA && hypot(p.x - t.x, p.y - t.y) <= p.radius + t.radius * 0.8f
+                }
+                if (touchedFireZone || touchedFireProj) {
+                    igniteTornado(t)
+                }
+            }
+
             // Continuous inward suction + swirling orbital drag
             for (e in activeEnemies) {
                 if (e.hp <= 0f) continue
@@ -1315,9 +1569,11 @@ class GameEngine {
                 val dist = hypot(dx, dy)
                 if (dist <= t.pullRadius + e.radius) {
                     // Absorb first non-KIM element from marked enemies inside the vortex
-                    if (t.absorbedElement == null) {
+                    if (!t.isFireSwirl && t.absorbedElement == null) {
                         val otherElem = e.marks.firstOrNull { it != ElementType.KIM }
-                        if (otherElem != null) {
+                        if (otherElem == ElementType.HOA) {
+                            igniteTornado(t)
+                        } else if (otherElem != null) {
                             t.absorbedElement = otherElem
                             spawnDamageNumber(t.x, t.y - 96f, "HẤP THỤ ${otherElem.shortName}!", otherElem.color, true)
                         }
@@ -1380,12 +1636,20 @@ class GameEngine {
                 }
             }
 
-            // Trailing swirling dust puffs and glowing wind motes
+            // Trailing swirling dust puffs and glowing wind/fire motes
             t.dustTimer -= dt
             if (t.dustTimer <= 0f) {
-                t.dustTimer = 0.07f
-                val dustCol = if (Random.nextBoolean()) Color(0xFFAA8B73) else (t.absorbedElement?.color ?: Color(0xFF4EFFD6))
-                burstParticles(t.x + (Random.nextFloat() - 0.5f) * 60f, t.y + 8f + (Random.nextFloat() - 0.5f) * 18f, 2, dustCol, 90f)
+                t.dustTimer = if (t.isFireSwirl) 0.045f else 0.07f
+                val dustCol = if (t.isFireSwirl) {
+                    when (Random.nextInt(3)) {
+                        0 -> Color(0xFFFFF09A)
+                        1 -> EmberGold
+                        else -> Color(0xFFFF4200)
+                    }
+                } else {
+                    if (Random.nextBoolean()) Color(0xFFAA8B73) else (t.absorbedElement?.color ?: Color(0xFF4EFFD6))
+                }
+                burstParticles(t.x + (Random.nextFloat() - 0.5f) * (60f * t.visualScale), t.y + 8f + (Random.nextFloat() - 0.5f) * 18f, if (t.isFireSwirl) 3 else 2, dustCol, if (t.isFireSwirl) 145f else 90f)
             }
         }
     }
@@ -1632,7 +1896,11 @@ class GameEngine {
         shakeIntensity = maxOf(shakeIntensity, 8f)
         burstParticles(player.x, player.y, 10, CrimsonHp, 190f)
         spawnDamageNumber(player.x, player.y - 36f, "-${mitigated.toInt()}", CrimsonHp, false)
-        if (newHp <= 0f) { phase = GamePhase.DEFEAT; showBanner("BẠN ĐÃ NGÃ GỤC", 3f) }
+        if (newHp <= 0f) {
+            stopFireBreath(applyCooldown = false)
+            phase = GamePhase.DEFEAT
+            showBanner("BẠN ĐÃ NGÃ GỤC", 3f)
+        }
     }
 
     private fun spawnProjectile(

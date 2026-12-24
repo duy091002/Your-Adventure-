@@ -306,10 +306,16 @@ fun GameCanvas(
                 }
                 if (!playerDrawn) drawPlayerSprite(snapshot)
 
-                // 8b. Towering Traveling Suction Tornadoes (Phong Long Quyển) engulfing pulled enemies
+                // 8a. Channeled Flame Breath Cone (Phun Lửa — hold to keep spraying & ignite tornadoes!)
+                if (snapshot.player.isBreathingFire) {
+                    drawFlameBreathCone2D(snapshot.player, snapshot.elapsedSec)
+                }
+
+                // 8b. Towering Traveling Suction Tornadoes (Phong Long Quyển / Lốc Xoáy Lửa) engulfing pulled enemies
                 snapshot.tornadoes.forEach { t ->
-                    if (t.x < left - t.pullRadius - 120f || t.x > left + viewW + t.pullRadius + 120f ||
-                        t.y < top - t.pullRadius - 280f || t.y > top + viewH + t.pullRadius + 120f
+                    val pad = t.pullRadius + 180f
+                    if (t.x < left - pad || t.x > left + viewW + pad ||
+                        t.y < top - pad - 240f || t.y > top + viewH + pad
                     ) return@forEach
                     drawTornadoVortex2D(t, snapshot.elapsedSec)
                 }

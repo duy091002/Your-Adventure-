@@ -46,7 +46,12 @@ data class PlayerState(
     val swordComboResetTimer: Float = 0f,
     val isCharging: Boolean = false,
     val chargeTime: Float = 0f,
-    val chargeRatio: Float = 0f
+    val chargeRatio: Float = 0f,
+    val isBreathingFire: Boolean = false,
+    val fireBreathAngle: Float = 0f,
+    val fireBreathRange: Float = 250f,
+    val fireBreathHalfAngleRad: Float = 0.36f,
+    val fireBreathHoldSec: Float = 0f
 )
 
 data class ShadowCloneEntity(
@@ -140,14 +145,16 @@ data class TornadoEntity(
     var y: Float,
     val vx: Float,
     val vy: Float,
-    val radius: Float,
-    val pullRadius: Float,
-    val tickDamage: Float,
+    var radius: Float,
+    var pullRadius: Float,
+    var tickDamage: Float,
     var life: Float,
     val maxLife: Float,
     var tickTimer: Float = 0.08f,
     var dustTimer: Float = 0.05f,
-    var absorbedElement: ElementType? = null
+    var absorbedElement: ElementType? = null,
+    var isFireSwirl: Boolean = false,
+    var visualScale: Float = 1.0f
 )
 
 enum class ElementBurstKind {

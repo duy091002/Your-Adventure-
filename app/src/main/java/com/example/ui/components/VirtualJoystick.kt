@@ -157,13 +157,22 @@ fun ActionSkillButton(
     testTag: String,
     onCast: () -> Unit,
     modifier: Modifier = Modifier,
-    isUltimate: Boolean = false
+    isUltimate: Boolean = false,
+    onRelease: (() -> Unit)? = null,
+    isChanneling: Boolean = false
 ) {
     var pressed by remember { mutableStateOf(false) }
     val onCooldown = cooldownRemaining > 0.05f
     val progress = if (cooldownMax > 0.01f && onCooldown) {
         (cooldownRemaining / cooldownMax).coerceIn(0f, 1f)
     } else 0f
+
+    val currentEnabled by androidx.compose.runtime.rememberUpdatedState(enabled)
+    val currentOnCooldown by androidx.compose.runtime.rememberUpdatedState(onCooldown)
+    val currentOnCast by androidx.compose.runtime.rememberUpdatedState(onCast)
+    val currentOnRelease by androidx.compose.runtime.rememberUpdatedState(onRelease)
+
+    val activeHighlight = pressed || isChanneling
 
     Box(
         modifier = modifier
@@ -172,15 +181,16 @@ fun ActionSkillButton(
             .background(
                 Brush.radialGradient(
                     colors = listOf(
-                        if (pressed) Color.White.copy(alpha = 0.65f) else accentColor.copy(alpha = if (onCooldown || !enabled) 0.08f else 0.24f),
+                        if (activeHighlight) accentColor.copy(alpha = 0.65f) else accentColor.copy(alpha = if (onCooldown || !enabled) 0.08f else 0.24f),
                         Color(0xFF0A1224).copy(alpha = 0.90f),
                         Color(0xFF04070E).copy(alpha = 0.96f)
                     )
                 )
             )
             .border(
-                width = if (isUltimate) 3.2.dp else 2.2.dp,
+                width = if (isUltimate || isChanneling) 3.2.dp else 2.2.dp,
                 color = when {
+                    isChanneling -> Color(0xFFFFE066)
                     onCooldown || !enabled -> Color(0xFF475C7D).copy(alpha = 0.55f)
                     pressed -> Color.White
                     else -> accentColor.copy(alpha = 0.96f)
@@ -190,35 +200,50 @@ fun ActionSkillButton(
             .padding(2.dp)
             .border(
                 width = 1.dp,
-                color = if (onCooldown || !enabled) Color.Transparent else Color.White.copy(alpha = 0.35f),
+                color = if (onCooldown || !enabled) Color.Transparent else Color.White.copy(alpha = if (isChanneling) 0.72f else 0.35f),
                 shape = CircleShape
             )
             .testTag(testTag)
             .semantics { contentDescription = label }
-            .pointerInput(enabled, onCooldown) {
+            .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     pressed = true
-                    if (!onCooldown && enabled) {
-                        onCast()
+                    val canCast = !currentOnCooldown && currentEnabled
+                    if (canCast) {
+                        currentOnCast()
                     }
                     down.consume()
-                    while (true) {
-                        val ev = awaitPointerEvent()
-                        val p = ev.changes.firstOrNull { it.id == down.id }
-                        if (p == null || !p.pressed) break
-                        p.consume()
+                    try {
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val p = ev.changes.firstOrNull { it.id == down.id }
+                            if (p == null || !p.pressed) break
+                            p.consume()
+                        }
+                    } finally {
+                        pressed = false
+                        currentOnRelease?.invoke()
                     }
-                    pressed = false
                 }
             },
         contentAlignment = Alignment.Center
     ) {
+        if (isChanneling) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawCircle(
+                    color = accentColor.copy(alpha = 0.75f),
+                    radius = this.size.minDimension * 0.46f,
+                    style = Stroke(width = 3.5.dp.toPx())
+                )
+            }
+        }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = when {
+                    isChanneling -> Color(0xFFFFF8C2)
                     onCooldown || !enabled -> Color.White.copy(alpha = 0.3f)
                     else -> accentColor
                 },
@@ -226,15 +251,16 @@ fun ActionSkillButton(
             )
             if (label.isNotEmpty() && !onCooldown) {
                 Text(
-                    text = label,
+                    text = if (isChanneling) "PHUN!" else label,
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.85f),
+                    color = if (isChanneling) Color(0xFFFFF8C2) else Color.White.copy(alpha = 0.85f),
+                    fontWeight = if (isChanneling) FontWeight.Bold else FontWeight.Normal,
                     fontSize = 8.sp
                 )
             }
         }
 
-        if (onCooldown) {
+        if (onCooldown && !isChanneling) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 drawArc(
                     color = accentColor.copy(alpha = 0.85f),

@@ -150,6 +150,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun onBasicAttackRelease() = engine.releaseBasicAttack()
     fun onDash() = engine.triggerDash()
     fun onCastSkill(slot: Int) = engine.triggerSkill(slot)
+    fun onReleaseSkill(slot: Int) = engine.releaseSkill(slot)
     fun onZoomIn() {
         engine.zoomIn()
         _renderSnapshot.value = engine.snapshot()

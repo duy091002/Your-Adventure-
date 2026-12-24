@@ -41,6 +41,14 @@ class SkillSystem {
         for (slot in 0..3) cooldowns[slot] = 0f
     }
 
+    fun setCooldown(slot: Int, seconds: Float) {
+        if (slot in 0..3) {
+            val s = seconds.coerceAtLeast(0.4f)
+            cooldowns[slot] = s
+            maxCooldowns[slot] = s
+        }
+    }
+
     fun tick(dt: Float) {
         for (slot in 0..3) {
             cooldowns[slot] = ((cooldowns[slot] ?: 0f) - dt).coerceAtLeast(0f)

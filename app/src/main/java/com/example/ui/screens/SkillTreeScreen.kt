@@ -485,6 +485,7 @@ private fun nodeIcon(node: SkillNodeData): ImageVector = when (node.id) {
     "elem_hoa" -> Icons.Filled.Whatshot
     "elem_thuy" -> Icons.Filled.WaterDrop
     "elem_kim" -> Icons.Filled.Bolt
+    "elem_kim_sphere" -> Icons.Filled.AutoAwesome
     "elem_moc" -> Icons.Filled.Forest
     "elem_tho" -> Icons.Filled.Landscape
     "tech_shadow_clone" -> Icons.Filled.GroupAdd

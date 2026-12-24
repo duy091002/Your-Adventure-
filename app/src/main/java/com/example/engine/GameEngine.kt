@@ -82,6 +82,12 @@ class GameEngine {
     private var fireBreathHoldSec = 0f
     private var fireBreathPower = 1.65f
     private val fireBreathManaPerSec = 24f
+    private var windSphereSlot: Int? = null
+    private var windSphereReleaseRequested = false
+    private var windSphereMinTimer = 0f
+    private var windSphereChargeSec = 0f
+    private var windSphereTickTimer = 0f
+    private var windSpherePower = 1.75f
 
     private val campRespawnTimers = mutableMapOf<String, Float>()
     private val triggerCooldowns = mutableMapOf<String, Float>()
@@ -166,6 +172,11 @@ class GameEngine {
         fireBreathZoneTimer = 0f
         fireBreathSparkTimer = 0f
         fireBreathHoldSec = 0f
+        windSphereSlot = null
+        windSphereReleaseRequested = false
+        windSphereMinTimer = 0f
+        windSphereChargeSec = 0f
+        windSphereTickTimer = 0f
         campRespawnTimers.clear()
         triggerCooldowns.clear()
         activeTriggerIds.clear()
@@ -241,13 +252,19 @@ class GameEngine {
             invulnTimer = 1.4f, shield = 0f, shieldTimer = 0f,
             swordComboStep = 0, swordComboResetTimer = 0f,
             isCharging = false, chargeTime = 0f, chargeRatio = 0f,
-            isBreathingFire = false, fireBreathHoldSec = 0f
+            isBreathingFire = false, fireBreathHoldSec = 0f,
+            isChargingWindSphere = false, windSphereChargeSec = 0f, windSphereChargeRatio = 0f
         )
         chargeTierReached = 0
         fireBreathSlot = null
         fireBreathReleaseRequested = false
         fireBreathMinTimer = 0f
         fireBreathHoldSec = 0f
+        windSphereSlot = null
+        windSphereReleaseRequested = false
+        windSphereMinTimer = 0f
+        windSphereChargeSec = 0f
+        windSphereTickTimer = 0f
         cameraX = player.x; cameraY = player.y
         phase = GamePhase.EXPLORING
         showBanner("ĐÃ HỒI SINH TẠI ${sp.name.uppercase()}", 2.2f)
@@ -699,6 +716,10 @@ class GameEngine {
             startFireBreath(slot)
             return
         }
+        if (equippedId == "elem_kim_sphere") {
+            startWindSphere(slot)
+            return
+        }
         val aim = resolveAimDirection()
         val updated = skillSystem.tryCastSkill(
             slot = slot, progress = currentProgress, stats = currentStats, player = player, aimDir = aim,
@@ -818,6 +839,13 @@ class GameEngine {
                 stopFireBreath(applyCooldown = true)
             } else {
                 fireBreathReleaseRequested = true
+            }
+        }
+        if (windSphereSlot == slot) {
+            if (windSphereMinTimer <= 0f) {
+                releaseWindSphereExplosion()
+            } else {
+                windSphereReleaseRequested = true
             }
         }
     }
@@ -1022,6 +1050,189 @@ class GameEngine {
         }
     }
 
+    private fun startWindSphere(slot: Int) {
+        if (slot < 0 || slot >= currentProgress.unlockedSkillSlots) return
+        if ((skillSystem.cooldowns[slot] ?: 0f) > 0f) return
+        if (player.energy < 22f) return
+        // Cancel fire breath cleanly if active
+        if (fireBreathSlot != null) stopFireBreath(applyCooldown = true)
+
+        windSphereSlot = slot
+        windSphereReleaseRequested = false
+        windSphereMinTimer = 0.28f
+        windSphereChargeSec = 0f
+        windSphereTickTimer = 0.14f
+        windSpherePower = SkillTreeManager.getSkillPower(currentProgress, "elem_kim_sphere")
+
+        player = player.copy(
+            energy = (player.energy - 22f).coerceAtLeast(0f),
+            isChargingWindSphere = true,
+            windSphereChargeSec = 0f,
+            windSphereChargeRatio = 0f,
+            windSpherePullRadius = 225f,
+            attackTimer = 0.18f
+        )
+        spawnImpactRing(player.x, player.y, 128f, Color(0xFF3EF2E0), 0.30f, withSpikes = false)
+        burstParticles(player.x, player.y - 8f, 12, Color(0xFFE63B1F), 150f)
+        shakeIntensity = maxOf(shakeIntensity, 3.6f)
+    }
+
+    private fun stopWindSphere(applyCooldown: Boolean) {
+        val slot = windSphereSlot
+        windSphereSlot = null
+        windSphereReleaseRequested = false
+        windSphereMinTimer = 0f
+        windSphereChargeSec = 0f
+        windSphereTickTimer = 0f
+        if (player.isChargingWindSphere) {
+            player = player.copy(
+                isChargingWindSphere = false,
+                windSphereChargeSec = 0f,
+                windSphereChargeRatio = 0f
+            )
+        }
+        if (applyCooldown && slot != null) {
+            val cdrMult = (1f - currentStats.cooldownReduction).coerceIn(0.5f, 1f)
+            skillSystem.setCooldown(slot, 5.2f * cdrMult)
+        }
+    }
+
+    private fun updateWindSphere(dt: Float) {
+        val slot = windSphereSlot ?: return
+        if (currentProgress.equippedSkills[slot] != "elem_kim_sphere" || phase == GamePhase.DEFEAT) {
+            stopWindSphere(applyCooldown = false)
+            return
+        }
+
+        windSphereMinTimer = (windSphereMinTimer - dt).coerceAtLeast(0f)
+        if (windSphereReleaseRequested && windSphereMinTimer <= 0f) {
+            releaseWindSphereExplosion()
+            return
+        }
+
+        windSphereChargeSec = (windSphereChargeSec + dt).coerceAtMost(3.2f)
+        val ratio = (windSphereChargeSec / 2.2f).coerceIn(0f, 1f)
+        val pullRadius = 225f + ratio * 155f
+        val pullSpeed = 240f + ratio * 290f
+        val swirlSpeed = 175f + ratio * 155f
+
+        player = player.copy(
+            isChargingWindSphere = true,
+            windSphereChargeSec = windSphereChargeSec,
+            windSphereChargeRatio = ratio,
+            windSpherePullRadius = pullRadius,
+            attackTimer = 0.14f
+        )
+
+        // Continuously pull & swirl nearby enemies inward toward the player center
+        for (e in activeEnemies) {
+            if (e.hp <= 0f) continue
+            val dx = player.x - e.x
+            val dy = player.y - e.y
+            val dist = hypot(dx, dy)
+            if (dist <= pullRadius + e.radius) {
+                val inv = 1f / dist.coerceAtLeast(1f)
+                val nx = dx * inv
+                val ny = dy * inv
+                val tx = -ny
+                val ty = nx
+                val pullWeight = (1f - (dist / (pullRadius + e.radius)).coerceIn(0f, 1f)) * 0.55f + 0.45f
+                val resist = when {
+                    e.kind == EnemyKind.BOSS -> 0.24f
+                    e.isElite -> 0.58f
+                    else -> 1.0f
+                }
+                // Stop pulling once right in front/around hero so they bunch tightly inside the wind dome
+                val radialStep = if (dist > 48f) pullSpeed * pullWeight * resist else 0f
+                e.x = (e.x + (nx * radialStep + tx * swirlSpeed * pullWeight * resist) * dt)
+                    .coerceIn(70f, worldWidth - 70f)
+                e.y = (e.y + (ny * radialStep + ty * swirlSpeed * pullWeight * resist) * dt)
+                    .coerceIn(80f, worldHeight - 70f)
+            }
+        }
+
+        // Light periodic suction wind slice + KIM marks + crimson maple leaf sparks
+        windSphereTickTimer -= dt
+        if (windSphereTickTimer <= 0f) {
+            windSphereTickTimer = (0.28f - ratio * 0.08f).coerceAtLeast(0.18f)
+            val tickDmg = currentStats.attack * windSpherePower * (0.14f + ratio * 0.14f)
+            for (e in activeEnemies) {
+                if (e.hp <= 0f) continue
+                if (hypot(e.x - player.x, e.y - player.y) <= pullRadius * 0.72f + e.radius) {
+                    e.hp = (e.hp - tickDmg).coerceAtLeast(0f)
+                    e.hitFlashTimer = 0.07f
+                    spawnDamageNumber(e.x + (Random.nextFloat() - 0.5f) * 20f, e.y - e.radius - 10f, "${tickDmg.toInt()}", Color(0xFF4EFFD6), false)
+                    if (e.hp > 0f) applyElementMark(e, ElementType.KIM)
+                }
+            }
+            val sparkCol = if (Random.nextInt(3) == 0) Color(0xFFE63B1F) else Color(0xFF5CFFE6)
+            burstParticles(player.x + (Random.nextFloat() - 0.5f) * 68f, player.y - 12f + (Random.nextFloat() - 0.5f) * 44f, 3, sparkCol, 130f)
+            shakeIntensity = maxOf(shakeIntensity, 1.2f + ratio * 2.2f)
+        }
+    }
+
+    private fun releaseWindSphereExplosion() {
+        val ratio = (windSphereChargeSec / 2.2f).coerceIn(0f, 1f)
+        val power = windSpherePower
+        val pullRadius = player.windSpherePullRadius
+        stopWindSphere(applyCooldown = true)
+
+        val aim = resolveAimDirection()
+        val angle = atan2(aim.y, aim.x)
+        val bx = (player.x + aim.x * (68f + ratio * 65f)).coerceIn(70f, worldWidth - 70f)
+        val by = (player.y + aim.y * (68f + ratio * 65f)).coerceIn(80f, worldHeight - 70f)
+        val blastRadius = 172f + ratio * 185f
+        val blastDmg = currentStats.attack * power * (1.35f + ratio * 2.25f)
+        val launchVel = 430f + ratio * 330f
+        val kbDist = 140f + ratio * 185f
+
+        player = player.copy(
+            facingX = aim.x,
+            facingY = aim.y,
+            attackTimer = 0.34f
+        )
+
+        // Blast every enemy in the forward spherical wind slash OR tightly pulled near the player
+        for (e in activeEnemies) {
+            if (e.hp <= 0f) continue
+            val dBlast = hypot(e.x - bx, e.y - by)
+            val dSelf = hypot(e.x - player.x, e.y - player.y)
+            if (dBlast <= blastRadius + e.radius || dSelf <= pullRadius * 0.58f + e.radius) {
+                val resist = when {
+                    e.kind == EnemyKind.BOSS -> 0.36f
+                    e.isElite -> 0.70f
+                    else -> 1.0f
+                }
+                // Launch outward away from player with forward bias
+                val pushDir = Vec2(e.x - player.x + aim.x * 90f, e.y - player.y + aim.y * 90f).normalized()
+                damageEnemy(e, blastDmg, Color(0xFF44FFE4), knockback = kbDist * 0.5f, stunSec = (0.75f + ratio * 0.65f) * resist, element = ElementType.KIM)
+                if (e.hp > 0f) {
+                    e.x = (e.x + pushDir.x * kbDist * 0.55f * resist).coerceIn(70f, worldWidth - 70f)
+                    e.y = (e.y + pushDir.y * kbDist * 0.55f * resist).coerceIn(80f, worldHeight - 70f)
+                    // Dramatic airborne knock-up launch!
+                    e.airVelY = maxOf(e.airVelY, launchVel * resist)
+                    e.airHeight = maxOf(e.airHeight, 2f)
+                }
+            }
+        }
+
+        // Dramatic turquoise-white spherical wind slash explosion + crimson autumn maple leaf scatter
+        spawnSpellBurst(
+            ElementBurstKind.WIND_SPHERE_BLAST,
+            bx, by, angle, blastRadius,
+            Color(0xFF39FFE2), Color(0xFFE6391F),
+            0.72f + ratio * 0.22f
+        )
+        spawnImpactRing(bx, by, blastRadius * 1.12f, Color(0xFF39FFE2), 0.42f + ratio * 0.1f, withSpikes = true, isDarkFlame = false)
+        spawnGroundCrack(bx, by, blastRadius * 0.72f, Color(0xFF39FFE2), 2.4f)
+        burstParticles(bx, by - 14f, 26 + (ratio * 16f).toInt(), Color(0xFF5CFFE8), 310f + ratio * 120f)
+        burstParticles(bx, by - 18f, 18 + (ratio * 14f).toInt(), Color(0xFFE6391F), 280f + ratio * 110f)
+        triggerHitstop(0.032f + ratio * 0.025f)
+        triggerSpeedlines(0.55f + ratio * 0.35f)
+        spawnDamageNumber(bx, by - 88f, if (ratio >= 0.85f) "★ PHONG CẦU CỰC ĐẠI!" else "PHONG CẦU!", Color(0xFF5CFFE8), true)
+        shakeIntensity = maxOf(shakeIntensity, 7.5f + ratio * 7.5f)
+    }
+
     private fun resolveAimDirection(): Vec2 {
         val manual = manualAimInput
         if (manual != null && manual.length() > 0.15f) return manual.normalized()
@@ -1202,6 +1413,7 @@ class GameEngine {
 
         updateClones(dt)
         updateFireBreath(dt)
+        updateWindSphere(dt)
         updateElementZones(dt)
         updateTornadoes(dt)
         updateSpellBursts(dt)
@@ -1675,12 +1887,22 @@ class GameEngine {
             e.rootTimer = (e.rootTimer - dt).coerceAtLeast(0f)
             e.slowTimer = (e.slowTimer - dt).coerceAtLeast(0f)
             e.blindTimer = (e.blindTimer - dt).coerceAtLeast(0f)
+            if (e.airHeight > 0f || e.airVelY > 0f) {
+                e.airHeight += e.airVelY * dt
+                e.airVelY -= 1280f * dt
+                if (e.airHeight <= 0f) {
+                    e.airHeight = 0f
+                    e.airVelY = 0f
+                    burstParticles(e.x, e.y + 10f, 5, Color(0xFFAA8B73), 90f)
+                }
+            }
             if (e.chainTimer > 0f) {
                 e.chainTimer -= dt
                 if (e.chainTimer <= 0f) e.chainElements.clear()
             }
 
             val moveMult = when {
+                e.airHeight > 4f -> 0f
                 e.rootTimer > 0f -> 0f
                 e.slowTimer > 0f -> 0.45f
                 else -> 1f
@@ -1898,6 +2120,7 @@ class GameEngine {
         spawnDamageNumber(player.x, player.y - 36f, "-${mitigated.toInt()}", CrimsonHp, false)
         if (newHp <= 0f) {
             stopFireBreath(applyCooldown = false)
+            stopWindSphere(applyCooldown = false)
             phase = GamePhase.DEFEAT
             showBanner("BẠN ĐÃ NGÃ GỤC", 3f)
         }

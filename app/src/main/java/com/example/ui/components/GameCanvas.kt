@@ -306,9 +306,12 @@ fun GameCanvas(
                 }
                 if (!playerDrawn) drawPlayerSprite(snapshot)
 
-                // 8a. Channeled Flame Breath Cone (Phun Lửa — hold to keep spraying & ignite tornadoes!)
+                // 8a. Channeled Flame Breath Cone (Phun Lửa) & Charging Wind Sphere Dome (Phong Cầu)
                 if (snapshot.player.isBreathingFire) {
                     drawFlameBreathCone2D(snapshot.player, snapshot.elapsedSec)
+                }
+                if (snapshot.player.isChargingWindSphere) {
+                    drawWindSphereCharge2D(snapshot.player, snapshot.elapsedSec)
                 }
 
                 // 8b. Towering Traveling Suction Tornadoes (Phong Long Quyển / Lốc Xoáy Lửa) engulfing pulled enemies
@@ -735,7 +738,15 @@ private fun DrawScope.drawEnemySprite(e: EnemyEntity, time: Float) {
     val w = when { isBoss -> 138; isMini -> 104; e.kind == EnemyKind.RONIN -> 72; else -> 60 }
     val h = when { isBoss -> 160; isMini -> 118; e.kind == EnemyKind.RONIN -> 84; else -> 66 }
 
-    drawOval(color = Color.Black.copy(alpha = 0.52f), topLeft = Offset(e.x - w * 0.36f, e.y + h * 0.24f), size = Size(w * 0.72f, if (isBoss) 26f else 14f))
+    val airY = e.airHeight.coerceAtLeast(0f)
+    val shadowScale = (1f - airY / 240f).coerceIn(0.42f, 1f)
+    val drawY = e.y - airY
+
+    drawOval(
+        color = Color.Black.copy(alpha = 0.52f * shadowScale),
+        topLeft = Offset(e.x - w * 0.36f * shadowScale, e.y + h * 0.24f),
+        size = Size(w * 0.72f * shadowScale, (if (isBoss) 26f else 14f) * shadowScale)
+    )
 
     if (isBoss && e.phase >= 2) {
         val auraColor = when (e.bossTheme) {
@@ -745,13 +756,13 @@ private fun DrawScope.drawEnemySprite(e: EnemyEntity, time: Float) {
         }
         val r = 82f + sin(time * 7f) * 10f
         drawCircle(
-            brush = Brush.radialGradient(listOf(auraColor.copy(alpha = if (e.phase == 3) 0.55f else 0.34f), Color.Transparent), center = Offset(e.x, e.y - 10f), radius = r),
-            radius = r, center = Offset(e.x, e.y - 10f)
+            brush = Brush.radialGradient(listOf(auraColor.copy(alpha = if (e.phase == 3) 0.55f else 0.34f), Color.Transparent), center = Offset(e.x, drawY - 10f), radius = r),
+            radius = r, center = Offset(e.x, drawY - 10f)
         )
     } else if (isMini) {
         drawCircle(
-            brush = Brush.radialGradient(listOf(EmberGold.copy(alpha = 0.32f), Color.Transparent), center = Offset(e.x, e.y - 6f), radius = 58f),
-            radius = 58f, center = Offset(e.x, e.y - 6f)
+            brush = Brush.radialGradient(listOf(EmberGold.copy(alpha = 0.32f), Color.Transparent), center = Offset(e.x, drawY - 6f), radius = 58f),
+            radius = 58f, center = Offset(e.x, drawY - 6f)
         )
     }
 
@@ -768,19 +779,22 @@ private fun DrawScope.drawEnemySprite(e: EnemyEntity, time: Float) {
     }
 
     val flash = if (e.hitFlashTimer > 0f) ColorFilter.tint(Color.White.copy(alpha = 0.90f)) else null
-    withTransform({ if (e.facingX < 0f) scale(-1f, 1f, pivot = Offset(e.x, e.y)) }) {
-        drawImage(image = sprite, dstOffset = IntOffset((e.x - w / 2f).toInt(), (e.y - h * 0.68f).toInt()), dstSize = IntSize(w, h), colorFilter = flash, filterQuality = FilterQuality.None)
+    withTransform({
+        if (airY > 6f) rotate(sin(time * 16f + e.id) * 14f, pivot = Offset(e.x, drawY))
+        if (e.facingX < 0f) scale(-1f, 1f, pivot = Offset(e.x, drawY))
+    }) {
+        drawImage(image = sprite, dstOffset = IntOffset((e.x - w / 2f).toInt(), (drawY - h * 0.68f).toInt()), dstSize = IntSize(w, h), colorFilter = flash, filterQuality = FilterQuality.None)
     }
 
     if (!isBoss && e.hp < e.maxHp) {
         val barW = if (isMini) 72f else 44f
-        val barX = e.x - barW / 2f; val barY = e.y - h * 0.72f
+        val barX = e.x - barW / 2f; val barY = drawY - h * 0.72f
         drawRect(color = Color.Black.copy(alpha = 0.80f), topLeft = Offset(barX - 1f, barY - 1f), size = Size(barW + 2f, 8f))
         drawRect(color = if (isMini) EmberGold else CrimsonHp, topLeft = Offset(barX, barY), size = Size(barW * (e.hp / e.maxHp).coerceIn(0f, 1f), 6f))
     }
 
     if (e.marks.isNotEmpty()) {
-        val markY = e.y - h * 0.80f - (if (!isBoss && e.hp < e.maxHp) 8f else 0f)
+        val markY = drawY - h * 0.80f - (if (!isBoss && e.hp < e.maxHp) 8f else 0f)
         val spacing = 16f
         val startX = e.x - ((e.marks.size - 1) * spacing) / 2f
         e.marks.forEachIndexed { idx, elem ->

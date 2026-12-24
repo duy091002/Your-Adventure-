@@ -538,6 +538,9 @@ internal fun DrawScope.drawElementBurst2D(b: ElementSpellBurst, time: Float) {
             drawWindVortexRings(b.x, b.y, r * 1.15f, time * 1.8f + b.seed, fade, accent = b.secondaryColor)
             drawCracklingOrb(b.x, b.y - 12f, r * 0.38f, b.primaryColor, time * 2f, fade)
         }
+        ElementBurstKind.WIND_SPHERE_BLAST -> {
+            drawWindSphereBlast2D(b.x, b.y, b.angleRad, b.radius, progress, fade, time + b.seed)
+        }
     }
 }
 
@@ -1338,6 +1341,204 @@ internal fun DrawScope.drawTornadoVortex2D(t: TornadoEntity, time: Float) {
         val mr = (4.0f + (m % 2) * 2.6f) * sz * (1f - rise * 0.4f) * fade
         drawCircle(color = (if (isFire) coreAqua else mintTop).copy(alpha = 0.60f * fade), radius = mr * 2.1f, center = Offset(mx, my))
         drawCircle(color = whiteGlow.copy(alpha = 0.96f * fade), radius = mr, center = Offset(mx, my))
+    }
+}
+
+// ── 7. Spherical Wind Dome Charge & Release Blast (Phong Cầu Bạo Kích) ───────
+// Styled directly after user's attached artwork: luminous jade-teal/white 3D wind arcs,
+// misty dark-teal inner depth, glowing intersection flares, and crimson maple leaves!
+
+internal fun DrawScope.drawWindSphereCharge2D(player: PlayerState, time: Float) {
+    if (!player.isChargingWindSphere) return
+    val cx = player.x
+    val cy = player.y - 14f
+    val ratio = player.windSphereChargeRatio.coerceIn(0f, 1f)
+    val pullR = player.windSpherePullRadius
+    val domeR = 74f + ratio * 46f + sin(time * 14f) * 3.5f
+    val spin = time * (8.5f + ratio * 7.5f)
+
+    val tealGlow = Color(0xFF28FFD6)
+    val aquaEdge = Color(0xFF00DFC2)
+    val darkMist = Color(0xFF082228)
+    val whiteHot = Color(0xFFF2FFFF)
+    val leafRed = Color(0xFFE83A1E)
+    val leafOrange = Color(0xFFFF7A2E)
+
+    // 1. Wide ground suction range indicator + inward-pulling curved wind lines
+    drawCircle(
+        brush = Brush.radialGradient(
+            listOf(tealGlow.copy(alpha = 0.24f + ratio * 0.14f), darkMist.copy(alpha = 0.26f), Color.Transparent),
+            center = Offset(cx, player.y),
+            radius = pullR
+        ),
+        radius = pullR,
+        center = Offset(cx, player.y)
+    )
+    drawCircle(
+        color = tealGlow.copy(alpha = 0.42f + ratio * 0.28f),
+        radius = pullR,
+        center = Offset(cx, player.y),
+        style = Stroke(width = 2.6f + ratio * 1.4f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(24f, 16f), phase = -time * (140f + ratio * 120f)))
+    )
+    val pullLines = 6
+    for (i in 0 until pullLines) {
+        val a = spin * 0.48f + i * (PI.toFloat() * 2f / pullLines)
+        val rStart = pullR * 0.94f
+        val rMid = pullR * 0.54f
+        val rEnd = domeR * 0.72f
+        val path = Path().apply {
+            moveTo(cx + cos(a) * rStart, player.y + sin(a) * rStart)
+            quadraticTo(
+                cx + cos(a + 0.52f) * rMid,
+                player.y + sin(a + 0.52f) * rMid,
+                cx + cos(a + 0.96f) * rEnd,
+                player.y + sin(a + 0.96f) * rEnd
+            )
+        }
+        drawPath(path, color = aquaEdge.copy(alpha = 0.45f + ratio * 0.22f), style = Stroke(width = 4.5f, cap = StrokeCap.Round))
+        drawPath(path, color = whiteHot.copy(alpha = 0.65f + ratio * 0.25f), style = Stroke(width = 1.8f, cap = StrokeCap.Round))
+    }
+
+    // 2. Dark misty slate-teal inner backdrop behind spherical wind cage (high anime contrast!)
+    drawCircle(
+        brush = Brush.radialGradient(
+            listOf(tealGlow.copy(alpha = 0.20f + ratio * 0.16f), darkMist.copy(alpha = 0.52f), Color.Transparent),
+            center = Offset(cx, cy),
+            radius = domeR * 1.24f
+        ),
+        radius = domeR * 1.24f,
+        center = Offset(cx, cy)
+    )
+
+    // 3. Delicate outer spherical shell ring
+    drawCircle(
+        color = tealGlow.copy(alpha = 0.55f + ratio * 0.32f),
+        radius = domeR,
+        center = Offset(cx, cy),
+        style = Stroke(width = 4.5f + ratio * 2.5f)
+    )
+    drawCircle(
+        color = whiteHot.copy(alpha = 0.72f + ratio * 0.22f),
+        radius = domeR * 0.98f,
+        center = Offset(cx, cy),
+        style = Stroke(width = 1.6f)
+    )
+
+    // 4. Multi-axis 3D tilted sweeping glowing turquoise-white crescent wind ribbons enveloping hero
+    val ringAngles = listOf(18f, -34f, 68f, -72f)
+    ringAngles.forEachIndexed { idx, tilt ->
+        val rx = domeR * (0.94f + (idx % 2) * 0.10f)
+        val ry = domeR * (0.34f + (idx % 3) * 0.14f)
+        val sweep = 195f + ratio * 45f
+        val start = (spin * (52f + idx * 14f) * (if (idx % 2 == 0) 1f else -1f) + idx * 90f) % 360f
+        rotate(degrees = tilt, pivot = Offset(cx, cy)) {
+            val tl = Offset(cx - rx, cy - ry)
+            val sz = Size(rx * 2f, ry * 2f)
+            drawArc(aquaEdge.copy(alpha = 0.52f + ratio * 0.24f), start, sweep, false, tl, sz, style = Stroke(width = 13f + ratio * 5f, cap = StrokeCap.Round))
+            drawArc(tealGlow.copy(alpha = 0.85f), start + 18f, sweep * 0.76f, false, tl, sz, style = Stroke(width = 6.5f + ratio * 2.5f, cap = StrokeCap.Round))
+            drawArc(whiteHot.copy(alpha = 0.96f), start + 42f, sweep * 0.44f, false, tl, sz, style = Stroke(width = 2.8f + ratio * 1.4f, cap = StrokeCap.Round))
+        }
+    }
+
+    // 5. Drifting crimson-orange autumn maple leaves spiraling around the glowing turquoise sphere!
+    val leafCount = 6 + (ratio * 5f).toInt()
+    for (i in 0 until leafCount) {
+        val la = spin * 0.72f + i * (PI.toFloat() * 2f / leafCount)
+        val lr = domeR * (0.72f + (i % 3) * 0.20f)
+        val lx = cx + cos(la) * lr
+        val ly = cy + sin(la * 1.25f + i) * lr * 0.58f
+        drawMapleLeaf2D(lx, ly, la + time * 4f, 10f + ratio * 5f, if (i % 2 == 0) leafRed else leafOrange, alpha = 0.94f)
+    }
+
+    // 6. Bright crackling white-mint intersection glow motes
+    for (m in 0 until 6) {
+        val ma = -spin * 0.6f + m * 1.05f
+        val mx = cx + cos(ma) * (domeR * 0.96f)
+        val my = cy + sin(ma) * (domeR * 0.65f)
+        drawCircle(color = tealGlow.copy(alpha = 0.65f), radius = 7f + ratio * 4f, center = Offset(mx, my))
+        drawCircle(color = whiteHot, radius = 3.2f + ratio * 2f, center = Offset(mx, my))
+    }
+}
+
+private fun DrawScope.drawWindSphereBlast2D(
+    cx: Float, cy: Float, angleRad: Float, maxRadius: Float,
+    progress: Float, fade: Float, time: Float
+) {
+    val ease = 1f - (1f - progress) * (1f - progress)
+    val r = maxRadius * (0.28f + 0.78f * ease)
+    val tealGlow = Color(0xFF28FFD6)
+    val aquaEdge = Color(0xFF00DFC2)
+    val darkMist = Color(0xFF072229)
+    val whiteHot = Color(0xFFF4FFFF)
+
+    // 1. Dark misty spherical explosion backdrop so turquoise-white blades shine vividly
+    drawCircle(
+        brush = Brush.radialGradient(
+            listOf(tealGlow.copy(alpha = 0.48f * fade), darkMist.copy(alpha = 0.65f * fade), Color.Transparent),
+            center = Offset(cx, cy),
+            radius = r * 1.15f
+        ),
+        radius = r * 1.15f,
+        center = Offset(cx, cy)
+    )
+
+    // 2. Massive expanding glowing wind sphere shockwave ring
+    drawCircle(color = aquaEdge.copy(alpha = 0.72f * fade), radius = r, center = Offset(cx, cy), style = Stroke(width = 18f * fade))
+    drawCircle(color = whiteHot.copy(alpha = 0.95f * fade), radius = r * 0.96f, center = Offset(cx, cy), style = Stroke(width = 5f * fade))
+
+    // 3. Sweeping 3D spherical crescent wind-blade slashes crossing the blast sphere
+    val aimDeg = Math.toDegrees(angleRad.toDouble()).toFloat()
+    listOf(0f, 38f, -42f, 92f).forEachIndexed { idx, offsetDeg ->
+        val rx = r * (0.94f + (idx % 2) * 0.14f)
+        val ry = r * (0.36f + (idx % 3) * 0.16f)
+        rotate(degrees = aimDeg + offsetDeg + progress * (if (idx % 2 == 0) 95f else -85f), pivot = Offset(cx, cy)) {
+            val tl = Offset(cx - rx, cy - ry)
+            val sz = Size(rx * 2f, ry * 2f)
+            drawArc(aquaEdge.copy(alpha = 0.78f * fade), -85f, 185f, false, tl, sz, style = Stroke(width = 22f * fade, cap = StrokeCap.Round))
+            drawArc(tealGlow.copy(alpha = 0.92f * fade), -65f, 150f, false, tl, sz, style = Stroke(width = 10f * fade, cap = StrokeCap.Round))
+            drawArc(whiteHot.copy(alpha = fade), -42f, 102f, false, tl, sz, style = Stroke(width = 4.2f * fade, cap = StrokeCap.Round))
+        }
+    }
+
+    // 4. Giant central white-teal crescent sword-wind flash
+    rotate(degrees = aimDeg, pivot = Offset(cx, cy)) {
+        val slash = Path().apply {
+            moveTo(cx - r * 0.55f, cy - r * 0.88f)
+            quadraticTo(cx + r * 0.82f, cy, cx - r * 0.55f, cy + r * 0.88f)
+            quadraticTo(cx + r * 0.36f, cy, cx - r * 0.55f, cy - r * 0.88f)
+            close()
+        }
+        drawPath(slash, color = tealGlow.copy(alpha = 0.84f * fade))
+        drawPath(slash, color = whiteHot.copy(alpha = 0.94f * fade), style = Stroke(width = 4f * fade))
+    }
+
+    // 5. Burst of crimson & orange autumn maple leaves blown outward by the wind blast!
+    for (i in 0 until 12) {
+        val a = (i.toFloat() / 12f) * (PI * 2f).toFloat() + time * 0.3f
+        val d = r * (0.45f + 0.65f * ease)
+        val lx = cx + cos(a) * d
+        val ly = cy + sin(a) * d
+        drawMapleLeaf2D(lx, ly, a + progress * 5f, 13f * (0.7f + 0.4f * fade), if (i % 2 == 0) Color(0xFFE83A1E) else Color(0xFFFF7A2E), alpha = fade)
+    }
+}
+
+private fun DrawScope.drawMapleLeaf2D(x: Float, y: Float, angleRad: Float, size: Float, color: Color, alpha: Float) {
+    withTransform({ rotate(Math.toDegrees(angleRad.toDouble()).toFloat(), pivot = Offset(x, y)) }) {
+        val leaf = Path().apply {
+            moveTo(x, y - size)
+            lineTo(x + size * 0.32f, y - size * 0.25f)
+            lineTo(x + size * 0.88f, y - size * 0.36f)
+            lineTo(x + size * 0.42f, y + size * 0.22f)
+            lineTo(x + size * 0.55f, y + size * 0.72f)
+            lineTo(x, y + size * 0.35f)
+            lineTo(x - size * 0.55f, y + size * 0.72f)
+            lineTo(x - size * 0.42f, y + size * 0.22f)
+            lineTo(x - size * 0.88f, y - size * 0.36f)
+            lineTo(x - size * 0.32f, y - size * 0.25f)
+            close()
+        }
+        drawPath(leaf, color = color.copy(alpha = alpha))
+        drawPath(leaf, color = Color(0xFFFFD0B0).copy(alpha = alpha * 0.65f), style = Stroke(width = 1.2f))
     }
 }
 

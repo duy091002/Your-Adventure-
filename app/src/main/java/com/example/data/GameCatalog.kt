@@ -289,6 +289,17 @@ object GameCatalog {
             element = ElementType.KIM, shortLabel = "LỐC"
         ),
         SkillNodeData(
+            id = "elem_kim_sphere",
+            name = "Phong Cầu Bạo Kích",
+            branch = SkillBranch.ELEMENTAL,
+            type = SkillType.ACTIVE,
+            description = "Nhấn giữ tụ vòng cầu gió xoáy hút kẻ địch vào tâm; thả nút tung nhát gió hình cầu cực mạnh & hất tung tất cả lên không trung (càng giữ lâu càng mạnh & rộng).",
+            maxLevel = 5, tier = 1, column = 1,
+            energyCost = 22f, cooldownSec = 5.2f,
+            basePower = 1.75f, powerPerLevel = 0.30f,
+            element = ElementType.KIM, shortLabel = "CẦU\nGIÓ"
+        ),
+        SkillNodeData(
             id = "elem_moc",
             name = "Đằng Trói",
             branch = SkillBranch.ELEMENTAL,

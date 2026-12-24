@@ -205,9 +205,12 @@ fun BattleScreen(
                         energy = snapshot.player.energy,
                         cooldownRemaining = snapshot.skillCooldowns[slot] ?: 0f,
                         cooldownMax = snapshot.skillMaxCooldowns[slot] ?: 4f,
-                        isChanneling = (skillId == "elem_hoa" && snapshot.player.isBreathingFire),
+                        isChanneling = (skillId == "elem_hoa" && snapshot.player.isBreathingFire) ||
+                            (skillId == "elem_kim_sphere" && snapshot.player.isChargingWindSphere),
                         onCast = { viewModel.onCastSkill(slot) },
-                        onRelease = if (skillId == "elem_hoa") { { viewModel.onReleaseSkill(slot) } } else null,
+                        onRelease = if (skillId == "elem_hoa" || skillId == "elem_kim_sphere") {
+                            { viewModel.onReleaseSkill(slot) }
+                        } else null,
                         onOpenSkillTree = { onOpenSubmenu(GameScreen.SKILL_TREE) },
                         onLockedClick = { viewModel.showToast("Đạt Lv.${slot + 2} để mở ô kỹ năng này!") },
                         modifier = Modifier.align(Alignment.BottomEnd).offset(x = ox, y = oy)
@@ -339,6 +342,7 @@ private fun skillIcon(node: SkillNodeData): ImageVector = when (node.id) {
     "elem_hoa" -> Icons.Filled.Whatshot
     "elem_thuy" -> Icons.Filled.WaterDrop
     "elem_kim" -> Icons.Filled.Bolt
+    "elem_kim_sphere" -> Icons.Filled.AutoAwesome
     "elem_moc" -> Icons.Filled.Forest
     "elem_tho" -> Icons.Filled.Landscape
     "tech_shadow_clone" -> Icons.Filled.GroupAdd

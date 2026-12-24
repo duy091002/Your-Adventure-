@@ -51,7 +51,11 @@ data class PlayerState(
     val fireBreathAngle: Float = 0f,
     val fireBreathRange: Float = 250f,
     val fireBreathHalfAngleRad: Float = 0.36f,
-    val fireBreathHoldSec: Float = 0f
+    val fireBreathHoldSec: Float = 0f,
+    val isChargingWindSphere: Boolean = false,
+    val windSphereChargeSec: Float = 0f,
+    val windSphereChargeRatio: Float = 0f,
+    val windSpherePullRadius: Float = 225f
 )
 
 data class ShadowCloneEntity(
@@ -95,6 +99,8 @@ data class EnemyEntity(
     var rootTimer: Float = 0f,
     var slowTimer: Float = 0f,
     var blindTimer: Float = 0f,
+    var airHeight: Float = 0f,
+    var airVelY: Float = 0f,
     val marks: MutableList<ElementType> = mutableListOf(),
     val chainElements: MutableSet<ElementType> = linkedSetOf(),
     var chainTimer: Float = 0f,
@@ -169,7 +175,8 @@ enum class ElementBurstKind {
     STEAM_BILLOW,
     MUD_ERUPTION,
     TORNADO_CYCLONE,
-    STORM_TEMPEST
+    STORM_TEMPEST,
+    WIND_SPHERE_BLAST
 }
 
 data class ElementSpellBurst(
